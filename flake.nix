@@ -336,6 +336,7 @@
       #   odoo-test-unit                                      `odoo test`'s pieces and command line, without Odoo (all systems)
       #   secrets-*                                           odoo-nix's secrets module (all systems)
       #   lock-audit-*                                        the stale-lock audit on a stale fixture (all systems)
+      #   newer-macos-wheels                                  on a Mac, newer-macOS wheels in place of sdists that cannot build (all systems)
       #   restore-*                                           the dev shell's restore options (Linux only)
       #   service-*                                           services.odoo-nix evaluation (Linux only)
       #   container-*                                         the OCI image's name, user, labels, healthcheck (Linux only)
@@ -1085,6 +1086,9 @@
             python = pkgs.${presets."18.0".python};
           }
         )
+        # On a Mac, a wheel for a newer macOS than nixpkgs' SDK rather than an
+        # sdist (lib/python.nix, newerMacosWheels), over a fixture lock.
+        // evalChecks "" (import ./tests/newer-macos-wheels.nix { inherit lib inputs; })
         // evalChecks "" (
           import ./tests/secrets-module.nix {
             inherit pkgs lib inputs;

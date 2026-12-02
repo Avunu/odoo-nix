@@ -34,7 +34,7 @@ The rest of `pyproject.toml` is yours. `[dependency-groups].dev` holds developme
 | development | `odooDevEnv` | Every local module installed editable against the checkout, plus the dev group and the [guard rails](guard-rails.md). Odoo itself runs from the checkout's `odoo-bin`, or [without one](commands.md) from its `odoo` package. |
 | test | `odooTestEnv` | The production wheels plus the dev group and the guard rails, with no checkout needed, for sandboxed runs. |
 
-The package set is uv2nix's, then python-devops-nix's shared package fixes (`lib.python.overrides`: psycopg2, python-ldap, lxml, pycups, python-magic, pyvips and cairocffi), then odoo-nix's own (the OCB build, `lxml_html_clean`), then the project's `pythonOverrides`.
+The package set is uv2nix's, then, on a Mac, newer-macOS wheels ([below](#macos-wheels-for-a-newer-macos)), then python-devops-nix's shared package fixes (`lib.python.overrides`: psycopg2, python-ldap, lxml, pycups, python-magic, pyvips and cairocffi), then odoo-nix's own (the OCB build, `lxml_html_clean`), then the project's `pythonOverrides`.
 
 ## Build dependencies of old sdists
 
@@ -77,3 +77,9 @@ odoo-nix.pythonLibraries = {
 ```
 
 The shared fixes above need no entry. `python-magic`, for one, is pointed at nixpkgs' libmagic, so it works outside the dev shell too. For anything more, `pythonOverrides` takes a uv2nix overlay, and `lib.overrides` has the shared fixes one by one as overlays for a flake that builds its own package set.
+
+## macOS wheels for a newer macOS
+
+A wheel's `macosx_<major>_<minor>` tag is the oldest macOS it runs on, and the Python build takes a macOS wheel only up to nixpkgs' SDK (`stdenv.targetPlatform.darwinSdkVersion`, 14.4 in 2026-12). Some packages publish their macOS wheels for recent releases only: opencv-python-headless 5.1, for one, ships `macosx_15_0` wheels alone. Without a wheel it accepts, the build falls back to the sdist, a native build the sandbox cannot do, and the dev shell fails to build on a Mac.
+
+So on a Mac, a package whose lock has no wheel the SDK accepts, but has one for a newer macOS on the same architecture and Python, is installed from that wheel (python-devops-nix's `lib.python.newerMacosWheels`, composed in [`lib/python.nix`](../../lib/python.nix)). It always applies on a Mac and never elsewhere. It is the same choice the build makes, with no macOS floor, and it comes from the lock's tags alone: no package is named. A package with a wheel the SDK takes, or with no macOS wheel at all, is built as before, and nothing changes on Linux. A Mac older than such a wheel's tag fails when it imports the package rather than when it builds the environment; it could not build that environment before either.
