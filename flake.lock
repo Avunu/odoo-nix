@@ -583,6 +583,7 @@
       },
       "original": {
         "owner": "Avunu",
+        "ref": "release",
         "repo": "python-devops-nix",
         "type": "github"
       }
