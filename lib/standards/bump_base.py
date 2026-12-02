@@ -3,8 +3,8 @@
 odoo-nix reaches the core three ways, and ``checks.standards-core-pins`` requires them
 to name the same commit:
 
-- ``flake.lock``'s ``python-devops-nix`` node (flake.nix keeps the ref-less
-  ``github:Avunu/python-devops-nix``; the lock carries the commit);
+- ``flake.lock``'s ``python-devops-nix`` node (flake.nix keeps
+  ``github:Avunu/python-devops-nix/release``; the lock carries the commit);
 - the ``standards-core @ git+https://github.com/Avunu/python-devops-nix@<sha>`` line
   of ``py/odoo_nix_tools/pyproject.toml``, which ``uv tool install`` resolves;
 - every ``Avunu/python-devops-nix/…@<sha>`` in ``.github/**`` (composite actions and

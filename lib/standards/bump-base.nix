@@ -3,7 +3,7 @@
 # at once, as checks.standards-core-pins requires:
 #
 #   1. flake.lock's python-devops-nix node, by `nix flake lock --override-input`
-#      (flake.nix keeps its ref-less url; the lock records the commit);
+#      (flake.nix keeps its url, the `release` branch; the lock records the commit);
 #   2. py/odoo_nix_tools/pyproject.toml's `standards-core @ git+…@<sha>` line and
 #      every `Avunu/python-devops-nix/…@<sha>` in .github/** (lib/standards/bump_base.py),
 #      each `uses:` with COMMENT as its version comment (default: REV as given);
