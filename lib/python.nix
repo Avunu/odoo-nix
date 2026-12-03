@@ -19,7 +19,9 @@
 #     extraOverrides = final: prev: { ... };
 #   }
 #
-# The package set is uv2nix's, then python-devops-nix's shared package fixes
+# The package set is uv2nix's, then, on a Mac, newer-macOS wheels in place of
+# sdists that cannot build (python-devops-nix's lib.python.newerMacosWheels),
+# then python-devops-nix's shared package fixes
 # (lib.python.overrides), then odoo-nix's own, then `extraOverrides`. Every
 # virtualenv goes through python-devops-nix's stale-lock audit first.
 
@@ -294,6 +296,16 @@ let
         lib.composeManyExtensions [
           pyproject-build-systems.overlays.default
           overlay
+          # On a Mac, a package whose only macOS wheels need a newer macOS
+          # than nixpkgs' SDK, from one of those wheels rather than its sdist
+          # (python-devops-nix's lib.python.newerMacosWheels;
+          # docs/development/locks.md). Before the package fixes, which then
+          # apply to the wheel.
+          (pythonLib.newerMacosWheels {
+            inherit pkgs python;
+            inherit (pyproject-nix.lib) pypa;
+            lockFile = lockRoot + "/uv.lock";
+          })
           # The package fixes both products share (psycopg2, python-ldap,
           # lxml, pycups, python-magic, pyvips, cairocffi), right after
           # uv2nix's overlay; odoo-nix's own go on top (python-devops-nix
