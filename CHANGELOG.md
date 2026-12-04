@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.2.2](https://github.com/Avunu/odoo-nix/compare/v3.2.1...v3.2.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml ([#216](https://github.com/Avunu/odoo-nix/issues/216)) ([d31f788](https://github.com/Avunu/odoo-nix/commit/d31f78830961c286f7bb41515278ea3d3e867eed))
+* **deps:** bump https://github.com/astral-sh/ruff-pre-commit ([#215](https://github.com/Avunu/odoo-nix/issues/215)) ([4975273](https://github.com/Avunu/odoo-nix/commit/4975273c2167b96dc3cf2581c823d1193e74ee04))
+* **deps:** bump the nix group with 2 updates ([#218](https://github.com/Avunu/odoo-nix/issues/218)) ([8e70ecf](https://github.com/Avunu/odoo-nix/commit/8e70ecf59c113302a0b255506db004cf84213463))
+* **deps:** bump the ocb group with 3 updates ([#217](https://github.com/Avunu/odoo-nix/issues/217)) ([2d26606](https://github.com/Avunu/odoo-nix/commit/2d26606c344003c527b4de168f8ee705e4fab734))
+* **python:** install a newer-macOS wheel on a Mac rather than a failing sdist ([#214](https://github.com/Avunu/odoo-nix/issues/214)) ([a2cd2a1](https://github.com/Avunu/odoo-nix/commit/a2cd2a1805d114df983315eb62a4666c01860dfd))
+
 ## [3.2.1](https://github.com/Avunu/odoo-nix/compare/v3.2.0...v3.2.1) (2026-12-01)
 
 
