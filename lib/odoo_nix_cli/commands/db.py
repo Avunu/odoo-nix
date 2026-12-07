@@ -342,6 +342,16 @@ def _migrate_one(db_name: str, options: MigrateOptions | None = None) -> None:
             say(
                 f"    [yellow]installed but not on the addons path (left alone):[/] {', '.join(plan.missing)}"
             )
+        if plan.dangling:
+            # Left out of the checksums (migrate_plan.addon_hash). Almost
+            # always an editable install's build/__editable__ link to where
+            # the checkout used to be; `odoo project update` removes those.
+            say(
+                f"    [yellow]{len(plan.dangling)} symlink(s) in module code resolve to nothing"
+                f" (left out of the checksums; `odoo project update` removes editable-install"
+                f" leftovers):[/] {', '.join(plan.dangling[:3])}"
+                + (" …" if len(plan.dangling) > 3 else "")
+            )
         if plan.empty:
             _record_success(db_name)
             say(f"[green]✓[/] {db_name}: up to date")

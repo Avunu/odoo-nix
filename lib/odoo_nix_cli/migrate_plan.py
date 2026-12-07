@@ -79,15 +79,33 @@ def _walk(top: str, exclude_patterns: list[str], keep_langs: list[str]):
             yield filepath
 
 
-def addon_hash(top: str, exclude_patterns: list[str], keep_langs: list[str]) -> str:
+def addon_hash(
+    top: str,
+    exclude_patterns: list[str],
+    keep_langs: list[str],
+    dangling: list[str] | None = None,
+) -> str:
     """sha1 over every kept file's relative path and content, in sorted walk
-    order -- byte-for-byte module_auto_update's addon_hash()."""
+    order -- byte-for-byte module_auto_update's addon_hash().
+
+    A symlink that resolves to nothing is left out, and its path appended to
+    DANGLING when given. module_auto_update cannot hash such an addon at all
+    (it fails opening the link), so leaving it out changes no checksum the
+    two could both compute. An editable install leaves them behind: whool
+    links `build/__editable__/odoo/addons/<addon>` to the addon's absolute
+    path, and moving the checkout leaves the link pointing nowhere. A link
+    that resolves to a directory is not a file to os.walk, here or there."""
     # A change detector, not a security boundary: it must match module_auto_update's.
     digest = hashlib.sha1()
     for filepath in _walk(top, exclude_patterns, keep_langs):
+        path = os.path.join(top, filepath)
+        if os.path.islink(path) and not os.path.exists(path):
+            if dangling is not None:
+                dangling.append(path)
+            continue
         # The name is hashed too, so adding or removing an empty file counts.
         digest.update(filepath.encode("utf-8"))
-        with open(os.path.join(top, filepath), "rb") as fh:
+        with open(path, "rb") as fh:
             digest.update(fh.read())
     return digest.hexdigest()
 
@@ -174,6 +192,9 @@ class Plan:
     missing: list[str] = field(default_factory=list)
     #: No checksums were stored, so this is a full `-u all` baseline.
     baseline: bool = False
+    #: Symlinks in a module's code that resolve to nothing, left out of its
+    #: checksum (see addon_hash).
+    dangling: list[str] = field(default_factory=list)
 
     @property
     def empty(self) -> bool:
@@ -214,7 +235,7 @@ def build_plan(cr, *, full: bool = False, also: list[str] | None = None) -> Plan
         disk_version = _disk_version(name, path)
         if disk_version and db_version and disk_version != db_version:
             plan.reasons[name] = f"{db_version} → {disk_version}"
-        elif stored.get(name) != addon_hash(path, exclude, keep_langs):
+        elif stored.get(name) != addon_hash(path, exclude, keep_langs, plan.dangling):
             plan.reasons[name] = (
                 "code changed" if name in stored else "no checksum recorded"
             )
