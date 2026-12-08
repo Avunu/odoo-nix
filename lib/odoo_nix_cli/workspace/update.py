@@ -9,7 +9,9 @@ lock directory (nix/), the install set is every installable local addon, and
 the flake inputs the shell links in (externalSources) are linked first, so a
 relock works in a clone whose shell has never started.
 update first moves every submodule onto the tip of the branch .gitmodules pins
-it to (as that branch: python-devops-nix's ``sources pull``), then does the same, and ends with ``odoo-init --sync`` (odoo-nix's
+it to (as that branch: python-devops-nix's ``sources pull``), removes what an
+editable install left in the addons' sources (workspace/editable.py), then
+does the same, and ends with ``odoo-init --sync`` (odoo-nix's
 standards: the managed files and the standards' own locks), so everything that
 follows from new sources is settled in one command. ``module add``,
 ``add-bundle`` and ``remove`` re-lock through ``regenerate``, as update does.
@@ -26,6 +28,7 @@ from dataclasses import dataclass
 
 from odoo_nix_cli.init import ui
 from odoo_nix_cli.init.proc import attempt, git, run
+from odoo_nix_cli.workspace import editable
 from odoo_nix_cli.workspace.config import WorkspaceConfig
 from odoo_nix_cli.workspace.lock import core_shadow, lock
 
@@ -181,6 +184,22 @@ def pull(cfg: WorkspaceConfig) -> None:
         )
 
 
+def sweep_editable_builds(cfg: WorkspaceConfig) -> list[str]:
+    """Remove what an editable install left in the addons' sources
+    (odoo_nix_cli.workspace.editable): <externalDir>/<repo>/<addon>/build and
+    <customDir>/<addon>/build, where they hold nothing else. Said when there
+    were any."""
+    lay = cfg.layout
+    removed = editable.sweep([(lay.external_dir, 2), (lay.custom_dir, 1)])
+    if removed:
+        _say(
+            f"==> Removed {len(removed)} editable-install tree(s) (<addon>/build/__editable__):"
+            " a `uv sync`, `uv run` or `pip install -e` in this project leaves them;"
+            " the dev shell does not need them."
+        )
+    return removed
+
+
 def sync_standards(cfg: WorkspaceConfig) -> int:
     """``odoo-init --sync`` from the root: odoo-nix's managed files written,
     what a turned-off module left retracted, retired files deleted, and the
@@ -214,6 +233,7 @@ def update(cfg: WorkspaceConfig, sync: bool = True) -> int:
         pull(cfg)
     except ui.Exit as e:
         return e.code
+    sweep_editable_builds(cfg)
     rc = regenerate(cfg)
     if rc != 0:
         return rc

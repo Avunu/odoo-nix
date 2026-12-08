@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.abspath(sys.argv.pop(1)))
 DATA = Path(sys.argv.pop(1)).resolve()
 OCA_SOURCES = Path(sys.argv.pop(1)).resolve()
 
-from odoo_nix_cli.workspace import config, lock, relock, remove, update
+from odoo_nix_cli.workspace import config, editable, lock, relock, remove, update
 from odoo_nix_cli.workspace.add import Stop
 from odoo_nix_cli.workspace.common import read_modules, write_modules
 
@@ -672,6 +672,114 @@ class UpdateSyncTest(Workspace):
                 self.assertEqual(rc, code)
                 self.assertIn(f"exit {code}", err)
                 self.assertNotIn("✅ Code updated.", out)
+
+    def test_editable_install_leftovers_are_removed_before_the_lock(self):
+        # Pointing where the checkout used to be, as after a move.
+        build = whool_build("modules/server-ux/date_range", "/gone/date_range")
+        rc, out, _ = self.update()
+        self.assertEqual(rc, 0)
+        self.assertFalse(build.exists())
+        self.assertTrue(Path("modules/server-ux/date_range/__manifest__.py").exists())
+        self.assertIn("Removed 1 editable-install tree", out)
+        self.assertLess(out.index("Removed 1"), out.index("Re-locking"))
+
+    def test_nothing_to_sweep_says_nothing(self):
+        _, out, _ = self.update()
+        self.assertNotIn("editable-install", out)
+
+
+def whool_build(addon, target=None, gitignore="*"):
+    """What whool's build_editable leaves in ADDON (created, with a manifest):
+    build/.gitignore and build/__editable__/odoo/addons/<name> -> TARGET
+    (the addon's absolute path when None). The build directory."""
+    addon = Path(addon)
+    addon.mkdir(parents=True, exist_ok=True)
+    addon.joinpath("__manifest__.py").write_text("{}")
+    links = addon / "build" / "__editable__" / "odoo" / "addons"
+    links.mkdir(parents=True)
+    addon.joinpath("build", ".gitignore").write_text(gitignore)
+    links.joinpath(addon.name).symlink_to(target or addon.resolve())
+    return addon / "build"
+
+
+class EditableSweepTest(unittest.TestCase):
+    """workspace/editable.py: a build directory goes only when it is whool's
+    editable tree and nothing else, wherever its links point."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cwd = os.getcwd()
+        os.chdir(tmp.name)
+        self.addCleanup(os.chdir, cwd)
+
+    def sweep(self):
+        return editable.sweep([("modules", 2), ("custom", 1)])
+
+    def test_live_and_dangling_links_alike(self):
+        live = whool_build("modules/repo/live")
+        dangling = whool_build("modules/repo/dangling", "/gone/dangling")
+        own = whool_build("custom/mine", "/gone/mine")
+        self.assertEqual(sorted(self.sweep()), sorted(map(str, (live, dangling, own))))
+        for build in (live, dangling, own):
+            self.assertFalse(os.path.lexists(build))
+        # The links were removed, never followed: what they reach is intact.
+        self.assertTrue(Path("modules/repo/live/__manifest__.py").exists())
+
+    def test_a_tree_a_cleanup_already_emptied(self):
+        build = whool_build("modules/repo/a", "/gone/a")
+        next(build.glob("__editable__/odoo/addons/*")).unlink()
+        self.assertEqual(self.sweep(), [str(build)])
+        # ...or one with nothing left but whool's .gitignore.
+        build = Path("modules/repo/b/build")
+        build.mkdir(parents=True)
+        build.joinpath(".gitignore").write_text("*\n")
+        self.assertEqual(self.sweep(), [str(build)])
+
+    def test_anything_else_in_build_keeps_it(self):
+        cases = {
+            "a file beside it": lambda b: b.joinpath("lib.js").write_text(""),
+            "a real directory among the links": lambda b: b.joinpath(
+                "__editable__/odoo/addons/real"
+            ).mkdir(),
+            "a file among the links": lambda b: b.joinpath(
+                "__editable__/odoo/addons/x.py"
+            ).write_text(""),
+            "more under __editable__": lambda b: b.joinpath(
+                "__editable__/other"
+            ).mkdir(),
+        }
+        for i, (case, extra) in enumerate(cases.items()):
+            with self.subTest(case):
+                build = whool_build(f"modules/repo/m{i}")
+                extra(build)
+                self.assertEqual(self.sweep(), [])
+                self.assertTrue(build.is_dir())
+
+    def test_another_gitignore_keeps_it(self):
+        build = whool_build("modules/repo/m", gitignore="dist/\n")
+        self.assertEqual(self.sweep(), [])
+        self.assertTrue(build.is_dir())
+
+    def test_a_symlinked_build_or_root_is_not_entered(self):
+        real = whool_build("elsewhere/addon")
+        Path("modules/repo/linked").mkdir(parents=True)
+        Path("modules/repo/linked/build").symlink_to(real.resolve())
+        Path("custom").mkdir()
+        Path("custom/via_link").symlink_to(Path("elsewhere/addon").resolve())
+        self.assertEqual(self.sweep(), [])
+        self.assertTrue(real.is_dir())
+
+    def test_only_at_the_addon_depth(self):
+        # A repository's own build directory is not an addon's.
+        build = Path("modules/repo/build")
+        build.mkdir(parents=True)
+        build.joinpath(".gitignore").write_text("*")
+        self.assertEqual(self.sweep(), [])
+        self.assertTrue(build.is_dir())
+
+    def test_missing_roots(self):
+        self.assertEqual(self.sweep(), [])
 
 
 class OcaSourcesTest(unittest.TestCase):

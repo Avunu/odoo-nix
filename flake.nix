@@ -526,6 +526,16 @@
             '') (base.python.interpreters { presets = [ ./lib/odoo-presets.json ]; })
           );
 
+          # lib/odoo_nix_cli/migrate_plan.py's checksum: OCA
+          # module_auto_update's wherever that one computes one, and past a
+          # symlink that resolves to nothing (an editable install's leftover
+          # in a moved checkout), on the interpreters the CLI runs on.
+          migrate-plan = scriptCheck pkgs "migrate-plan" { } (
+            lib.concatMapStrings (py: ''
+              ${pkgs.${py}.interpreter} -I ${./tests/test_migrate_plan.py} ${cliPackage pkgs}
+            '') (base.python.interpreters { presets = [ ./lib/odoo-presets.json ]; })
+          );
+
           # `odoo test` without Odoo (lib/odoo_nix_cli/testrun.py): the addons
           # --all means, the odoo-bin line (-u, or -i into a fresh database
           # with the series' demo flag), the log, the coverage variables and
