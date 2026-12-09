@@ -282,6 +282,7 @@ class Test(GateCase):
                 "checklog": "passed",
                 "coverage": "passed",
                 "manifestoo": "passed",
+                "odoo-ls": "skipped",
             },
         )
         rc = "--rcfile=tools/pyproject.toml"
@@ -370,7 +371,10 @@ class Test(GateCase):
         code, report = self.gate(root, "test", fake)
         self.assertEqual(code, 0)
         self.assertEqual(set(self.steps(report).values()), {"skipped"})
-        self.assertEqual({s["reason"] for s in report["steps"]}, {"no tested addon"})
+        # odoo-ls checks the code, not the tests: under recommended it is off.
+        self.assertEqual(
+            {s["reason"] for s in report["steps"]}, {"no tested addon", "ide is off"}
+        )
         self.assertEqual(fake.calls, [])
 
     def test_checklog_off(self) -> None:
@@ -394,7 +398,259 @@ class Test(GateCase):
         self.assertEqual(code, 0)
         self.assertEqual(
             {s["reason"] for s in report["steps"]},
-            {"tests is off", "addon-manifest is off"},
+            {"tests is off", "addon-manifest is off", "ide is off"},
+        )
+
+
+def diagnostic(uri: str, *diags: tuple[int, int, int, str, str]) -> dict:
+    """One ``--parse`` publication: ``(severity, line, character, code, message)``
+    per diagnostic, line and character from 0 as the server writes them."""
+    return {
+        "type": "diagnostic",
+        "uri": uri,
+        "version": None,
+        "diagnostics": [
+            {
+                "severity": sev,
+                "code": code,
+                "message": message,
+                "range": {
+                    "start": {"line": line, "character": char},
+                    "end": {"line": line, "character": char + 1},
+                },
+            }
+            for sev, line, char, code, message in diags
+        ],
+    }
+
+
+class FakeOdooLs(Fake):
+    """A runner whose ``odoo_ls_server --parse`` writes ``events`` to its ``--output``
+    (none: it writes nothing)."""
+
+    def __init__(
+        self, events: list[dict] | None, codes: Mapping[str, int] | None = None
+    ):
+        super().__init__(codes)
+        self.events = events
+
+    def __call__(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> int:
+        code = super().__call__(argv, cwd, env)
+        if "odoo_ls_server" in argv and self.events is not None:
+            out = Path(argv[list(argv).index("--output") + 1])
+            out.write_text(json.dumps({"events": self.events}))
+        return code
+
+
+class OdooLs(GateCase):
+    """The test gate's ``odoo-ls`` step (``ide.odoo-ls``)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        # The step looks for odoo_ls_server on PATH before running it under sh.
+        self.server_dir = self.tmp / "server-bin"
+        self.server_dir.mkdir()
+        server = self.server_dir / "odoo_ls_server"
+        server.write_text("#!/bin/sh\n")
+        server.chmod(0o755)
+
+    def gate(self, root: Path, which: str, fake: Fake, **kw) -> tuple[int, dict]:
+        kw.setdefault("env", {"PATH": f"{self.server_dir}:{os.environ['PATH']}"})
+        return super().gate(root, which, fake, **kw)
+
+    def enable(
+        self, root: Path, config_file: str, lines: str, config: bool, tail: str
+    ) -> Path:
+        pyproject = root / config_file
+        pyproject.write_text(
+            pyproject.read_text().replace(
+                "[tool.odoo-nix]\n", f"[tool.odoo-nix]\n{lines}", 1
+            )
+            + tail
+        )
+        git(root, "commit", "-q", "-am", "odoo-ls")
+        (root / "odoo.conf").write_text("[options]\naddons_path = /a\n")
+        if config:
+            (root / "odools.toml").write_text('[[config]]\nname = "default"\n')
+        return root
+
+    def project_with(self, lines: str, config: bool = True, tail: str = "") -> Path:
+        return self.enable(self.project(), "pyproject.toml", lines, config, tail)
+
+    def on(self, config: bool = True) -> Path:
+        return self.project_with("ide.enable = true\nide.odoo-ls = true\n", config)
+
+    def step(self, report: dict) -> dict:
+        return next(s for s in report["steps"] if s["name"] == "odoo-ls")
+
+    def test_clean(self) -> None:
+        root = self.on()
+        uri = (root / "custom/fixture_sale/models.py").as_uri()
+        fake = FakeOdooLs(
+            [{"type": "log", "severity": 1, "message": "x"}, diagnostic(uri)]
+        )
+        code, report = self.gate(root, "test", fake)
+        self.assertEqual((code, self.step(report)["status"]), (0, "passed"))
+        call = next(c for c in fake.calls if "odoo_ls_server" in c)
+        self.assertEqual(call[:2], ["sh", "-c"])
+        server = call[call.index("odoo_ls_server") :]
+        self.assertEqual(
+            server,
+            [
+                "odoo_ls_server",
+                "--parse",
+                "--config-path",
+                "odools.toml",
+                "--selected-config",
+                "default",
+                "--tracked-folders",
+                str(root),
+                "--log-level",
+                "warn",
+                "--color",
+                "never",
+                "--output",
+                str(root / ".odoo-nix/gate/odoo-ls.json"),
+            ],
+        )
+        self.assertEqual(call[4], str(root / ".odoo-nix/gate/odoo-ls.log"))
+
+    def test_findings_fail(self) -> None:
+        root = self.on()
+        models = (root / "custom/fixture_sale/models.py").as_uri()
+        views = (root / "custom/fixture_sale/views.xml").as_uri()
+        upstream = (root / "odoo/addons/sale/models.py").as_uri()
+        events = [
+            # An earlier publication for models.py is replaced by the last one.
+            diagnostic(models, (1, 0, 0, "OLS00001", "stale")),
+            diagnostic(upstream, (1, 3, 0, "OLS03002", "outside the addons")),
+            diagnostic(
+                models,
+                (1, 9, 4, "OLS03002", "Unknown model"),
+                (3, 2, 0, "OLS01000", "information"),
+                (4, 2, 0, "OLS01001", "hint"),
+            ),
+            diagnostic(views, (2, 0, 7, "OLS05000", "a warning")),
+        ]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code, report = self.gate(root, "test", FakeOdooLs(events))
+        step = self.step(report)
+        self.assertEqual((code, step["status"]), (1, "failed"))
+        self.assertIn("2 odoo-ls finding(s)", step["reason"])
+        found = gate.odoo_ls_findings(
+            root / ".odoo-nix/gate/odoo-ls.json", root, [root / "custom/fixture_sale"]
+        )
+        self.assertEqual(
+            found,
+            [
+                ("custom/fixture_sale/models.py", 10, 5, "OLS03002", "Unknown model"),
+                ("custom/fixture_sale/views.xml", 1, 8, "OLS05000", "a warning"),
+            ],
+        )
+
+    def test_findings_printed(self) -> None:
+        root = self.on()
+        uri = (root / "custom/fixture_sale/models.py").as_uri()
+        events = [diagnostic(uri, (1, 9, 4, "OLS03002", "Unknown model"))]
+        rc = common.load(PRODUCT, root)
+        env = {"PATH": f"{self.server_dir}:{os.environ['PATH']}"}
+        for fmt, line in (
+            ("text", "custom/fixture_sale/models.py:10:5: OLS03002 Unknown model"),
+            (
+                "github",
+                (
+                    "::error file=custom/fixture_sale/models.py,line=10,col=5,"
+                    "title=odoo-ls OLS03002::Unknown model"
+                ),
+            ),
+        ):
+            with self.subTest(fmt=fmt):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    gate.run_gate(
+                        PRODUCT, rc, "test", runner=FakeOdooLs(events), env=env, fmt=fmt
+                    )
+                self.assertIn(line, out.getvalue().splitlines())
+
+    def test_runs_with_no_tested_addon(self) -> None:
+        root = self.project_with(
+            "ide.enable = true\nide.odoo-ls = true\n",
+            tail='\n[[tool.odoo-nix.untested]]\naddon = "fixture_sale"\n'
+            'reason = "planted for the test"\n',
+        )
+        code, report = self.gate(root, "test", FakeOdooLs([]))
+        self.assertEqual((code, self.step(report)["status"]), (0, "passed"))
+
+    def test_switch_off(self) -> None:
+        root = self.project_with("ide.enable = true\n")
+        fake = FakeOdooLs([])
+        _, report = self.gate(root, "test", fake)
+        self.assertEqual(
+            (self.step(report)["status"], self.step(report)["reason"]),
+            ("skipped", "ide.odoo-ls is off"),
+        )
+        self.assertFalse(any("odoo_ls_server" in c for c in fake.calls))
+
+    def test_no_config_or_no_output_is_the_environment(self) -> None:
+        for config, events, reason in (
+            (False, [], "no odools.toml"),
+            (True, None, "odoo_ls_server wrote no .odoo-nix/gate/odoo-ls.json"),
+        ):
+            with self.subTest(reason=reason):
+                root = self.on(config=config)
+                code, report = self.gate(root, "test", FakeOdooLs(events))
+                step = self.step(report)
+                self.assertEqual((code, step["status"], step["exit"]), (3, "failed", 3))
+                self.assertIn(reason, step["reason"])
+
+    def test_server_failure(self) -> None:
+        root = self.on()
+        code, report = self.gate(root, "test", FakeOdooLs([], {"sh": 101}))
+        step = self.step(report)
+        self.assertEqual((code, step["status"], step["exit"]), (1, "failed", 101))
+        self.assertIn(".odoo-nix/gate/odoo-ls.log", step["reason"])
+
+    def test_no_server_is_the_environment(self) -> None:
+        # Not sh's exit 127: the gate's own "not there", exit 3, as ctx.sh reports it.
+        root = self.on()
+        fake = FakeOdooLs([])
+        code, report = self.gate(root, "test", fake, env={"PATH": str(self.tmp)})
+        step = self.step(report)
+        self.assertEqual((code, step["status"], step["exit"]), (3, "failed", 3))
+        self.assertIn("odoo_ls_server is not there", step["reason"])
+        self.assertFalse(any("odoo_ls_server" in c for c in fake.calls))
+
+    def test_addon_repository_counts_only_its_addons(self) -> None:
+        # The addons root is the checkout itself: .devenv/ and an OCA setup/ tree sit
+        # under it and must not count.
+        root = self.enable(
+            self.addons(),
+            "nix/pyproject.toml",
+            "ide.enable = true\nide.odoo-ls = true\n",
+            True,
+            "",
+        )
+        events = [
+            diagnostic((root / "fixture_a/models/m.py").as_uri(), (1, 0, 0, "A", "a")),
+            diagnostic((root / "fixture_b/__init__.py").as_uri(), (2, 0, 0, "B", "b")),
+            diagnostic((root / ".devenv/x/y.py").as_uri(), (1, 0, 0, "C", "c")),
+            diagnostic(
+                (root / "setup/fixture_a/odoo/addons/fixture_a/m.py").as_uri(),
+                (1, 0, 0, "D", "d"),
+            ),
+            diagnostic((root / ".odoo-nix/odoo/x.py").as_uri(), (1, 0, 0, "E", "e")),
+        ]
+        code, report = self.gate(root, "test", FakeOdooLs(events))
+        self.assertEqual(code, 1)
+        self.assertIn("2 odoo-ls finding(s)", self.step(report)["reason"])
+        addons = [root / "fixture_a", root / "fixture_b"]
+        found = gate.odoo_ls_findings(
+            root / ".odoo-nix/gate/odoo-ls.json", root, addons
+        )
+        self.assertEqual(
+            [(f.path, f.code) for f in found],
+            [("fixture_a/models/m.py", "A"), ("fixture_b/__init__.py", "B")],
         )
 
 
