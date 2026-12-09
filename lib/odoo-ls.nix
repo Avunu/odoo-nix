@@ -45,7 +45,7 @@ let
 in
 pkgs.rustPlatform.buildRustPackage {
   pname = "odoo-ls";
-  version = "1.4.0";
+  version = "1.6.2";
   inherit src;
 
   # Cargo.toml lives at server/Cargo.toml, not the repo root, and isn't part
@@ -68,6 +68,13 @@ pkgs.rustPlatform.buildRustPackage {
   postPatch = ''
     cp ${./odoo-ls-Cargo.lock} server/Cargo.lock
   '';
+
+  # odoo-ls links jemalloc through tikv-jemallocator on Linux and macOS (since
+  # 1.6). nixpkgs' cargo setup hook points JEMALLOC_OVERRIDE at a path that
+  # does not exist, so the crate's bundled copy is refused; rust-jemalloc-sys
+  # (jemalloc built with the crate's `_rjem_` prefix) sets it to its own
+  # library instead, as nixpkgs' other tikv-jemallocator users do.
+  buildInputs = [ pkgs.rust-jemalloc-sys ];
 
   # Skips the unused print_config_schema binary.
   cargoBuildFlags = [

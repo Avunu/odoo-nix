@@ -75,7 +75,24 @@ VS Code is the exception. The official [`Odoo.odoo`](https://marketplace.visuals
 
 Leave `Odoo.serverConfigPath` unset. The extension passes its value to the server without expanding variables, so `"${workspaceFolder}/odools.toml"` names a file that does not exist, and the server loads no configuration and indexes nothing. Its log then shows `Config file not found: ${workspaceFolder}/odools.toml`. Remove the setting from a `.vscode/settings.json` seeded by an earlier odoo-nix; with the standards' [`ide` module](#the-ide-module) on, sync removes it and keeps it out.
 
-`ide.languageServer.package` defaults to odoo-ls built from odoo-nix's pinned `odoo-ls-src` and `odoo-ls-typeshed` inputs.
+`ide.languageServer.package` defaults to odoo-ls built from odoo-nix's pinned `odoo-ls-src` and `odoo-ls-typeshed` inputs. The pin follows the stable release the `Odoo.odoo` extension bundles (1.6.2), so VS Code and the gate below report the same findings.
+
+### odoo-ls as a gate
+
+With the standards' `ide` module on, `ide.odoo-ls = true` adds an `odoo-ls` step to `odoo-nix gate test` ([CI gates](../standards/ci.md#test)). It runs the dev shell's `odoo_ls_server --parse` with the generated `odools.toml` over the whole checkout, as an editor does, and counts only the findings inside the repository's own addon directories, so OCB, OCA, `.devenv/` and `setup/` findings never count. Any error or warning fails the step; each prints as `path:line:col: code message`, and under `--format github` as an annotation on the line. The server's own output goes to `.odoo-nix/gate/odoo-ls.log` and its findings to `.odoo-nix/gate/odoo-ls.json`.
+
+The step is in the test gate, which needs the dev shell, so it runs where `gate test` runs: in CI's test job and by hand (`ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate test`). The pre-push hooks and the agents' hooks run the lint gate, which does not include it. Your editor shows the same findings as you type.
+
+When the code is right and odoo-ls is wrong, say so in the code with a `noqa` comment and the reason:
+
+```python
+# The model belongs to a module this addon does not install yet: the @gap test records it.
+batches = self.env[BATCH]  # odools: noqa: OLS03001
+
+super().__init__(shape=shape, **kwargs)  # odools: noqa: OLS01007
+```
+
+At the end of a line the comment covers that line. On a line of its own just above an undecorated `def` or `class`, it covers the whole block, and at the top of a file, the whole file. Above a decorated function (an `@gap` test, for one) it covers nothing: odoo-ls 1.6.2 files it under the `def` keyword but looks it up at the decorator. So put it at the end of each line there. On a line of its own above any other statement, it waits for the next `def` or `class` further down and silences that whole block, so keep a comment on its own line only directly above the block it is for. With no codes after `noqa` it silences every code, so name them. Every word after `noqa` is read as a code, so give the reason in a comment of its own, as above. Write `# odools: noqa`, not `# noqa`: ruff ignores the first, but with `RUF100` on it reports `# noqa: OLS…` as unused, and its fix deletes it.
 
 ## The `ide` module
 

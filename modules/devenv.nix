@@ -817,8 +817,9 @@ in
                 `Odoo.serverConfigPath` to a `''${workspaceFolder}` path: the
                 extension passes it to the server unexpanded, and the server
                 then loads no configuration and indexes nothing. This
-                option's binary is for every other editor's LSP client and
-                for `odoo_ls_server` from the CLI.
+                option's binary is for every other editor's LSP client, for
+                `odoo_ls_server` from the CLI, and for the test gate's
+                `odoo-ls` step (the standards' `ide.odoo-ls`).
 
                 `odools.toml` is a store symlink like `odoo.conf` and
                 `.venv` -- add it to `.gitignore`, do not hand-edit or

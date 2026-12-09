@@ -43,6 +43,7 @@ ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate test
 | `checklog` | checklog-odoo over that log with `checklog-odoo.cfg` | `tests.checklog` |
 | `coverage` | combine, report against `fail_under`, write `coverage.xml` | `tests` |
 | `manifestoo` | `check-licenses` and `check-dev-status` (an addon with no `development_status` counts as Beta, as in OCA) | `addon-manifest` |
+| `odoo-ls` | `odoo_ls_server --parse` with the dev shell's `odools.toml`: any error or warning in the addons fails, each printed as `path:line:col: code message`. It runs with no tested addon too ([Editors](../development/editors.md#odoo-ls-as-a-gate)) | `ide.odoo-ls` |
 
 Outside CI the test gate uses the dev shell's PostgreSQL. `COVERAGE_FILE` is `.odoo-nix/coverage/.coverage` unless you export one.
 

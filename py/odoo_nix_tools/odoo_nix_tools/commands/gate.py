@@ -12,8 +12,10 @@ odoo-nix gate test``): ``modules`` (the installable addons less ``untested``),
 ``postgres`` (under ``ODOO_NIX_CI``, a throwaway cluster on a socket), ``odoo-test``
 (``odoo test <modules> --fresh-db --coverage tools/pyproject.toml --log
 .odoo-nix/test/odoo.log``), ``checklog`` (checklog-odoo over that log), ``coverage``
-(combine, report against ``fail_under``, ``coverage.xml``) and ``manifestoo``
-(``check-licenses``, ``check-dev-status``).
+(combine, report against ``fail_under``, ``coverage.xml``), ``manifestoo``
+(``check-licenses``, ``check-dev-status``) and ``odoo-ls`` (under ``ide.odoo-ls``,
+``odoo_ls_server --parse`` with the dev shell's ``odools.toml``: any error or warning in
+the addons fails; it runs with no tested addon too).
 
 Every step runs (a step whose module is off is skipped, with the reason); the report
 (``--report``, default ``.odoo-nix/gate/<gate>.json``, ``schema/gate-report.schema.json``)
@@ -37,10 +39,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from standards_core.commands import Command, help_text
 from standards_core.common import repo
@@ -78,6 +81,13 @@ TEST_DIR = ".odoo-nix/test"
 COVERAGE_XML = ".odoo-nix/coverage/coverage.xml"
 RCFILE = "tools/pyproject.toml"
 PG_USER = "odoo"
+# odoo-ls (ide.odoo-ls): the dev shell's generated config, and the step's own files.
+ODOO_LS_SERVER = "odoo_ls_server"
+ODOO_LS_CONFIG = "odools.toml"
+ODOO_LS_OUTPUT = ".odoo-nix/gate/odoo-ls.json"
+ODOO_LS_LOG = ".odoo-nix/gate/odoo-ls.log"
+# LSP severities: 1 error, 2 warning, 3 information, 4 hint. Errors and warnings fail.
+ODOO_LS_FAIL_SEVERITIES = (1, 2)
 STATUS = {CLEAN: "passed", DRIFT: "failed", INVALID: "invalid", ENVIRONMENT: "error"}
 
 # argv, cwd, env → exit code; FileNotFoundError when argv[0] does not exist.
@@ -351,6 +361,137 @@ def _manifestoo(ctx: GateContext) -> StepResult:
     )
 
 
+class Finding(NamedTuple):
+    """One odoo-ls error or warning: the path relative to the root, line and column
+    from 1."""
+
+    path: str
+    line: int
+    col: int
+    code: str
+    message: str
+
+
+def odoo_ls_findings(output: Path, root: Path, addons: Sequence[Path]) -> list[Finding]:
+    """Every error and warning in ``odoo_ls_server --parse`` output on a file in one of
+    the ``addons`` directories. The server publishes a file's diagnostics again each
+    time it re-evaluates the file: the last publication is the file's result."""
+    try:
+        events = json.loads(output.read_text()).get("events", [])
+    except (OSError, ValueError) as e:
+        raise EnvError(f"cannot read {output}: {e}") from e
+    latest: dict[str, list[dict[str, Any]]] = {}
+    for event in events:
+        if event.get("type") == "diagnostic":
+            latest[event.get("uri", "")] = event.get("diagnostics") or []
+    found = []
+    for uri, diagnostics in sorted(latest.items()):
+        parsed = urllib.parse.urlparse(uri)
+        if parsed.scheme != "file":
+            continue
+        path = Path(urllib.parse.unquote(parsed.path))
+        if not any(path.is_relative_to(addon) for addon in addons):
+            continue
+        rel = path.relative_to(root)
+        for diag in diagnostics:
+            if diag.get("severity") not in ODOO_LS_FAIL_SEVERITIES:
+                continue
+            start = (diag.get("range") or {}).get("start") or {}
+            found.append(
+                Finding(
+                    str(rel),
+                    int(start.get("line", 0)) + 1,
+                    int(start.get("character", 0)) + 1,
+                    str(diag.get("code") or ""),
+                    str(diag.get("message") or "").replace("\n", " "),
+                )
+            )
+    return found
+
+
+def _odoo_ls(ctx: GateContext) -> StepResult:
+    if not (ctx.rc.cfg.get("ide") or {}).get("odoo-ls", False):
+        return StepResult("skipped", "ide.odoo-ls is off")
+    if not (ctx.root / ODOO_LS_CONFIG).exists():
+        return StepResult(
+            "failed",
+            f"no {ODOO_LS_CONFIG}: the dev shell writes it (ide.languageServer.enable)",
+            exit=ENVIRONMENT,
+            internal=True,
+        )
+    # The server runs under `sh` (its output goes to a log file, below), which would
+    # turn a missing server into sh's exit 127: look for it first, as ctx.sh does.
+    if shutil.which(ODOO_LS_SERVER, path=ctx.env.get("PATH")) is None:
+        return StepResult(
+            "failed",
+            f"{ODOO_LS_SERVER} is not there (the dev shell's ide.languageServer)",
+            exit=ENVIRONMENT,
+            internal=True,
+        )
+    # The discovered addons' own directories, not the addons root: in an addon
+    # repository the root is the checkout, which also holds .devenv/ and setup/.
+    addons = [ctx.root / a["path"] for a in ctx.rc.facts.get("addons") or []]
+    output = ctx.root / ODOO_LS_OUTPUT
+    log = ctx.root / ODOO_LS_LOG
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.unlink(missing_ok=True)
+    # The tracked folder is the root, as in an editor: odools.toml's filter for OCB
+    # and the external trees is `${workspaceFolder}/…`, and the server expands it to
+    # the tracked folder, so tracking only the addons would let every upstream finding
+    # through. Only findings under the addons count. In parse mode the server logs
+    # every LSP message it does not handle at error level (thousands of lines), so its
+    # own output goes to a log file.
+    result = ctx.sh(
+        [
+            "sh",
+            "-c",
+            'log=$1; shift; exec "$@" >"$log" 2>&1',
+            "sh",
+            str(log),
+            ODOO_LS_SERVER,
+            "--parse",
+            "--config-path",
+            ODOO_LS_CONFIG,
+            "--selected-config",
+            "default",
+            "--tracked-folders",
+            str(ctx.root),
+            "--log-level",
+            "warn",
+            "--color",
+            "never",
+            "--output",
+            str(output),
+        ],
+        label=f"odoo_ls_server (its log: {ODOO_LS_LOG})",
+    )
+    if result.status != "passed":
+        return result
+    if not output.is_file():
+        return StepResult(
+            "failed",
+            f"odoo_ls_server wrote no {ODOO_LS_OUTPUT} (its log: {ODOO_LS_LOG})",
+            exit=ENVIRONMENT,
+            internal=True,
+        )
+    found = odoo_ls_findings(output, ctx.root, addons)
+    for f in found:
+        if ctx.fmt == "github":
+            print(
+                f"::error file={f.path},line={f.line},col={f.col},"
+                f"title=odoo-ls {f.code}::{f.message}"
+            )
+        else:
+            print(f"{f.path}:{f.line}:{f.col}: {f.code} {f.message}")
+    if found:
+        return StepResult(
+            "failed",
+            f"{len(found)} odoo-ls finding(s); silence a deliberate one with"
+            " `# odools: noqa: <code>`",
+        )
+    return StepResult("passed")
+
+
 TEST = (
     Step("modules", ("tests",), _modules),
     Step("postgres", ("tests",), _postgres),
@@ -358,7 +499,11 @@ TEST = (
     Step("checklog", ("tests",), _checklog),
     Step("coverage", ("tests",), _coverage),
     Step("manifestoo", ("addon-manifest",), _manifestoo),
+    Step("odoo-ls", ("ide",), _odoo_ls),
 )
+# The test gate's steps that run with no tested addon: `modules` finds them, and
+# `odoo-ls` checks the code, not the tests.
+RUN_WITHOUT_TESTED = ("modules", "odoo-ls")
 STEPS: Mapping[str, tuple[Step, ...]] = {"lint": LINT, "test": TEST}
 
 
@@ -380,7 +525,11 @@ def _skip_reason(ctx: GateContext, step: Step) -> str | None:
         if len(step.modules) == 1:
             return f"{step.modules[0]} is off"
         return "every module with a pre-commit hook is off"
-    if ctx.gate == "test" and step.name != "modules" and not ctx.state.get("modules"):
+    if (
+        ctx.gate == "test"
+        and step.name not in RUN_WITHOUT_TESTED
+        and not ctx.state.get("modules")
+    ):
         return NO_TESTED if ctx.on("tests") else "tests is off"
     return None
 

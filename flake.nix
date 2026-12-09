@@ -78,13 +78,13 @@
     };
 
     # odoo-ls (github.com/odoo/odoo-ls): the Odoo-aware Rust language server,
-    # packaged in lib/odoo-ls.nix. Pinned to its stable 1.4.0 tag (even-minor
+    # packaged in lib/odoo-ls.nix. Pinned to its stable 1.6.2 tag (even-minor
     # = stable per its own release convention). odoo-ls-typeshed is the exact
     # commit its own `server/typeshed` git submodule points at for that tag --
     # bump both together (`nix run .#relock-odoo-ls` also refreshes
     # lib/odoo-ls-Cargo.lock, since odoo-ls does not commit one upstream).
     odoo-ls-src = {
-      url = "github:odoo/odoo-ls?ref=1.4.0";
+      url = "github:odoo/odoo-ls?ref=1.6.2";
       flake = false;
     };
     odoo-ls-typeshed = {

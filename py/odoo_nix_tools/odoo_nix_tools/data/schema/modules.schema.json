@@ -185,6 +185,11 @@
             "type": "boolean",
             "default": false,
             "description": "AGENTS.md's checks block, CLAUDE.md and Claude Code's hooks, which install the git hooks and run the pre-commit hooks and the lint gate for the agent."
+          },
+          "odoo-ls": {
+            "type": "boolean",
+            "default": false,
+            "description": "The test gate's odoo-ls step: odoo_ls_server --parse with the dev shell's odools.toml, failing on any error or warning in the addons (`# odools: noqa: <code>` silences a deliberate one)."
           }
         }
       },

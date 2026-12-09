@@ -1881,12 +1881,13 @@ Every step runs; exit 1 when any failed, 2 for configuration, 3 for environment.
 
 | Step | Command |
 |---|---|
-| `modules` | `installable − untested` (facts and cfg); none → every later step skipped, "no tested addon" |
+| `modules` | `installable − untested` (facts and cfg); none → every later step skipped, "no tested addon", except `odoo-ls` (`RUN_WITHOUT_TESTED`), which checks the code, not the tests |
 | `postgres` | under `ODOO_NIX_CI`: a throwaway cluster the way `odoo-test-<major>` gets one (`tests/series.nix:190-204`, postgresqlTestHook): `initdb` into `.odoo-nix/test/pg`, `pg_ctl start -o "-k <sock> -c listen_addresses=''"`, a superuser role; the next step passes `--db-host=<sock>`. Outside CI: the running devenv PostgreSQL |
 | `odoo-test` | `odoo test --all --fresh-db --coverage tools/pyproject.toml --log .odoo-nix/test/odoo.log` (below) |
 | `checklog` | `tools/.venv/bin/checklog-odoo .odoo-nix/test/odoo.log` with `checklog-odoo.cfg` (when `tests.checklog`) |
 | `coverage` | `tools/.venv/bin/coverage combine` then `coverage report --rcfile=tools/pyproject.toml` (exit non-zero below `fail_under`), `coverage xml -o .odoo-nix/coverage/coverage.xml`. Every coverage process runs from the repository root with `COVERAGE_FILE=<root>/.odoo-nix/coverage/.coverage` exported (the gate and `odoo test --coverage` both set it), so the data file does not depend on whether coverage resolves `data_file` against the current directory or the rcfile's (`tools/`). Whether `[run] source` resolves the same way is verified at O2 (`odoo-test-ci-18` asserts every measured file is under `addons_root`); if it resolves against `tools/`, the `tests` group writes `source` as `../<addons_root>` |
 | `manifestoo` | `tools/.venv/bin/manifestoo --select-addons-dir <addons_root> --addons-path <odoo.conf addons_path> check-licenses`, then `check-dev-status --default-dev-status=Beta` (addon-manifest on) |
+| `odoo-ls` | under `ide.odoo-ls` (ide on): `odoo_ls_server --parse --config-path odools.toml --selected-config default --tracked-folders <root> --log-level warn --color never --output .odoo-nix/gate/odoo-ls.json` (the root, so odools.toml's `${workspaceFolder}` filter for OCB and the external trees applies), under `sh -c` so its output goes to `.odoo-nix/gate/odoo-ls.log`; fails on any error or warning (LSP severity 1 or 2) in the last publication for a file in one of the discovered addons' directories (facts `addons[].path`, not `<addons_root>`, which in an addon repository is the checkout with `.devenv/` and `setup/`); no `odoo_ls_server` on `PATH`, no `odools.toml` or no output is exit 3. Runs with no tested addon |
 
 `odoo test` redesign (`lib/odoo_nix_cli/commands/__init__.py` `test_cmd`):
 
