@@ -471,16 +471,16 @@
     "odoo-ls-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1784710090,
-        "narHash": "sha256-DTuStRNzP51awj2bqc8ukMsPH3z9UxJn07SjKHsKRnM=",
+        "lastModified": 1793784960,
+        "narHash": "sha256-XXZIXC+p+XAkW49PR0W89UANqr//iwsq8VHtgchi1io=",
         "owner": "odoo",
         "repo": "odoo-ls",
-        "rev": "1b54aeb358e96825389192d334f230a2430e96a7",
+        "rev": "bf31b419609549a6a5e469c5dfb4da877b82efea",
         "type": "github"
       },
       "original": {
         "owner": "odoo",
-        "ref": "1.4.0",
+        "ref": "1.6.2",
         "repo": "odoo-ls",
         "type": "github"
       }

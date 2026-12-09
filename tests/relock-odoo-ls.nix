@@ -26,6 +26,13 @@ pkgs.writeShellApplication {
       cd "$work/server"
       echo "==> cargo generate-lockfile (odoo-ls @ ${src})"
       cargo generate-lockfile
+      # generate-lockfile takes the newest semver-compatible release of every
+      # crate. oxc_schemars_derive 0.8.27 emits calls into oxc-schemars that
+      # 0.8.27 of that crate does not have, and oxc_linter (odoo-ls 1.6's JS
+      # linter) then fails with 1400 errors. oxc's own Cargo.lock at the tag
+      # odoo-ls uses pairs it with 0.8.26: take that.
+      echo "==> cargo update oxc_schemars_derive --precise 0.8.26"
+      cargo update -p oxc_schemars_derive --precise 0.8.26
     )
     cp "$work/server/Cargo.lock" "$root/lib/odoo-ls-Cargo.lock"
 
