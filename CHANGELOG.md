@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.3.0](https://github.com/Avunu/odoo-nix/compare/v3.2.2...v3.3.0) (2026-12-09)
+
+
+### Features
+
+* **gate:** enforce odoo-ls findings in the test gate under ide.odoo-ls ([#223](https://github.com/Avunu/odoo-nix/issues/223)) ([1b31014](https://github.com/Avunu/odoo-nix/commit/1b310146c4ff0833ac5609ec38f79534573ad1a9))
+
+
+### Bug Fixes
+
+* **deps:** bump the github-actions group with 2 updates ([#220](https://github.com/Avunu/odoo-nix/issues/220)) ([ff36c79](https://github.com/Avunu/odoo-nix/commit/ff36c792ed53546bc922dd5277eb6e86e14553dc))
+* **update:** remove the trees an editable install leaves in addon sources ([#222](https://github.com/Avunu/odoo-nix/issues/222)) ([6a8319d](https://github.com/Avunu/odoo-nix/commit/6a8319d03aeb705e664b4b52b7c125fcea854ad8))
+
 ## [3.2.2](https://github.com/Avunu/odoo-nix/compare/v3.2.1...v3.2.2) (2026-12-04)
 
 
