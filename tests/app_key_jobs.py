@@ -41,6 +41,9 @@ runs its CLI, for the key jobs' patch checks.
   cases, and the jq `moved` program against standards_core's input_node.
 - package (the addon's build) runs on ubuntu-latest with no cache; repackage runs on
   ubuntu-latest; upload checks the dispatch's repackage tag before it mints the token.
+- odoo-release-production.yml: release-please (no checkout), versions and production hold
+  the key on ubuntu-latest; versions and production install odoo-nix-tools hardened
+  before the token. overlay, which runs the front end's build, holds no key.
 - Dependabot holds the github-actions and uv (py/odoo_nix_tools) bumps for review.
 """
 
@@ -67,12 +70,14 @@ CACHES = ("actions/cache", "magic-nix-cache-action", "cache-nix-action")
 HARDENED = {
     "odoo-release.yml": {"release"},
     "odoo-release-please.yml": {"release-please", "sync", "upload"},
+    "odoo-release-production.yml": {"release-please", "versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
 }
 # The jobs that install odoo-nix-tools (upload runs gh alone).
 INSTALLERS = {
     "odoo-release.yml": {"release"},
     "odoo-release-please.yml": {"release-please", "sync"},
+    "odoo-release-production.yml": {"versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
 }
 # Run the repository's code; fetch private submodules with the read-only App only.

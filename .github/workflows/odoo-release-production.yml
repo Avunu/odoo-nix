@@ -1,0 +1,421 @@
+name: odoo-release-production
+
+# The production release flow of a project (py/odoo_nix_tools/DESIGN.md §2.2, docs/standards/production-releases.md),
+# reusable. A project's integration branch (main) is released by release-please, and every release is
+# written to the `production` branch as one commit. A push to main runs, on main:
+#
+# 1. release-please: keeps one release PR open from the conventional commits since the last release
+#    (CHANGELOG.md, version.txt, .release-please-manifest.json), and once it is merged tags the merge
+#    `vX.Y.Z` and publishes the GitHub release;
+# 2. versions: on the release PR's branch, `odoo-nix release versions` sets each custom addon's manifest
+#    version to `<series>.X.Y.Z` and renames migrations/next/ to that version, so merging the PR puts both on
+#    main;
+# 3. overlay: for a release the run made, `odoo-nix release overlay` builds the front ends `releases.build`
+#    names (npm ci and npm run build) from the tag, with no token, and hands the built files over as an
+#    artifact (main does not track them);
+# 4. production: checks the release, then `odoo-nix release production build` makes ONE commit from the tag's
+#    tree (the addons `leave-out` names taken out, the built files added), whose parent is production's last,
+#    and pushes it to production without force.
+#
+# Every write uses the CI App's token: a GITHUB_TOKEN PR starts no CI, and the App's pushes and PR do, and the
+# production branch's ruleset lets only the App push. `tag: vX.Y.Z` (workflow_dispatch) writes that release to
+# production again, as when the overlay or production job failed.
+#
+# The runner. Every job runs on GitHub-hosted ubuntu-latest, whatever `runs-on` says (it is ignored). The jobs
+# that hold the CI App's private key (release-please, versions, production) run only odoo-nix's own tooling
+# (installed hash-locked, from Avunu/odoo-nix only, before the token is minted, with no uv cache), release-please,
+# gh and git. overlay runs the project's front-end build (its npm dependencies included) with no secret and no
+# cache it could seed for a later job: production takes only its files, as plain files under the addons
+# `releases.build` names.
+
+on:
+  workflow_call:
+    inputs:
+      integration-branch:
+        description: the branch this run releases (main), the caller's integration branch
+        type: string
+        required: true
+      tag:
+        description: a release tag (vX.Y.Z) to write to production again; skips steps 1-2
+        type: string
+        default: ""
+      node-version:
+        description: the Node.js version overlay builds the front ends with
+        type: string
+        default: "24"
+      runs-on:
+        description: >-
+          Ignored, kept for the callers that pass it: every job runs on ubuntu-latest. The jobs
+          that hold the CI App's key (release-please, versions, production) and overlay, whose files
+          production takes with the App's token.
+        type: string
+        default: '["ubuntu-latest"]'
+      client-id:
+        description: "ci.github-app: the CI App's client ID (an Actions variable)"
+        type: string
+        default: ""
+    secrets:
+      APP_PRIVATE_KEY:
+        description: "ci.github-app: the CI App's private key (PEM)"
+        required: false
+
+permissions: {}
+
+env:
+  FORCE_COLOR: "1"
+
+jobs:
+  # 1. The release PR, and the release of a merged one.
+  release-please:
+    name: release-please
+    if: inputs.tag == ''
+    # Holds the CI App's key: always a fresh GitHub-hosted runner, whatever runs-on says, never
+    # a shared self-hosted one, where an earlier job of any repository can leave state behind.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {} # nothing is checked out; every write uses the App's token
+    outputs:
+      release-created: ${{ steps.plan.outputs.release-created }}
+      tag: ${{ steps.plan.outputs.tag }}
+      pr-branch: ${{ steps.plan.outputs.pr-branch }}
+    steps:
+      - name: The release flow needs the CI App
+        env:
+          ENABLED: ${{ inputs.client-id != '' && secrets.APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$ENABLED" != true ]; then
+            echo "::error::the production release opens its PR, tags and pushes production with the CI App's token: set ci.github-app (\`odoo-nix repo doctor\` lists what the flow needs)"
+            exit 1
+          fi
+
+      # Contents write (tags, releases, the release PR's branch) and Pull requests write (the
+      # release PR). release-please runs here with no checkout: it reads the repository through the API.
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - id: rp
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: ${{ inputs.integration-branch }}
+
+      - id: plan
+        name: What to version and what to write to production
+        env:
+          OUTPUTS: ${{ toJSON(steps.rp.outputs) }}
+        run: |
+          set -euo pipefail
+          created="$(jq -r '.release_created // "false"' <<<"$OUTPUTS")"
+          tag="$(jq -r '.tag_name // ""' <<<"$OUTPUTS")"
+          branch="$(jq -r '(try (.pr | fromjson) catch null) // {} | .headBranchName // ""' <<<"$OUTPUTS")"
+          {
+            echo "release-created=$created"
+            echo "tag=$tag"
+            echo "pr-branch=$branch"
+          } >> "$GITHUB_OUTPUT"
+          echo "release created: $created ${tag}"
+          echo "release PR branch: ${branch:-none}"
+
+  # 2. The release PR's addon versions and migrations. It runs again whenever release-please rewrites
+  # the PR's branch, which drops the commit, and changes nothing when the branch already has it.
+  versions:
+    name: versions
+    needs: release-please
+    if: needs.release-please.outputs.pr-branch != ''
+    # Holds the CI App's key: always a fresh GitHub-hosted runner, whatever runs-on says.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # the checkout (the repository may be private); the push uses the App's token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.pr-branch }}
+          persist-credentials: false
+
+      # This job holds the CI App's key, so nothing it installs is resolved at run time:
+      # odoo-nix-tools from Avunu/odoo-nix alone, at the full revision the release PR branch's
+      # flake.lock pins, every dependency from that revision's py/odoo_nix_tools/uv.lock by hash
+      # and as a wheel, standards-core from Avunu/python-devops-nix at the revision that lock
+      # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
+      # App's token is minted.
+      - uses: Avunu/python-devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+        with:
+          cli: odoo-nix
+          engine-input: odoo-nix
+          env-prefix: ODOO_NIX
+          install-spec: >-
+            odoo-nix-tools @ git+https://github.com/{owner}/{repo}@{rev}#subdirectory=py/odoo_nix_tools
+          hardened: "true"
+          source: Avunu/odoo-nix
+          project: py/odoo_nix_tools
+          git-sources: Avunu/python-devops-nix
+
+      # Reads manifests and folder names only; no token yet.
+      - name: Set the addon versions and name the pending migrations
+        id: apply
+        run: |
+          set -euo pipefail
+          version="$(jq -r '.["."]' .release-please-manifest.json)"
+          odoo-nix release versions --release "$version"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git status --short
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Contents write (the release PR's branch) and Workflows write (a release PR that carries
+      # .github/workflows/).
+      - if: steps.apply.outputs.changed == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
+      # The commit is the App's bot's; the push authenticates through a header given to this
+      # step's git commands only (nothing is written to .git/config), and the App's token makes CI
+      # run on the new head of the PR.
+      - if: steps.apply.outputs.changed == 'true'
+        name: Commit and push to the release PR's branch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SLUG: ${{ steps.app-token.outputs.app-slug }}
+          BRANCH: ${{ needs.release-please.outputs.pr-branch }}
+          VERSION: ${{ steps.apply.outputs.version }}
+        run: |
+          set -euo pipefail
+          id="$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)"
+          git add -A
+          git -c user.name="${SLUG}[bot]" -c user.email="${id}+${SLUG}[bot]@users.noreply.github.com" \
+            commit -q -m "chore(release): set the addon versions to $VERSION and name the pending migrations"
+          GIT_CONFIG_COUNT=1
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          echo "::add-mask::$GIT_CONFIG_VALUE_0"
+          git push origin "HEAD:refs/heads/$BRANCH"
+
+  # What to write to production: a release this run made, or the dispatch's tag.
+  target:
+    name: target
+    needs: release-please
+    if: >-
+      always()
+      && !contains(needs.*.result, 'failure')
+      && !contains(needs.*.result, 'cancelled')
+      && (inputs.tag != '' || needs.release-please.outputs.release-created == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is no vX.Y.Z release tag"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  # 3. The front ends, built from the tag.
+  overlay:
+    name: overlay
+    needs: target
+    # GitHub-hosted, whatever runs-on says: production pushes what this job builds with the App's
+    # token, so no shared self-hosted runner, where an earlier job of any repository can leave
+    # state behind, builds it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Runs the project's npm dependencies, so it holds no token and no secret: production only takes
+    # its files.
+    permissions:
+      contents: read # the checkout; this job runs the front end's build and holds no secret
+    outputs:
+      files: ${{ steps.overlay.outputs.files }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.target.outputs.tag }}
+          persist-credentials: false
+
+      # No cache: this job runs the build and its npm dependencies, and whatever it saved would be
+      # restored by later runs on the branch.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          package-manager-cache: false
+
+      - uses: Avunu/python-devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+        with:
+          cli: odoo-nix
+          engine-input: odoo-nix
+          env-prefix: ODOO_NIX
+          install-spec: >-
+            odoo-nix-tools @ git+https://github.com/{owner}/{repo}@{rev}#subdirectory=py/odoo_nix_tools
+          hardened: "true"
+          source: Avunu/odoo-nix
+          project: py/odoo_nix_tools
+          git-sources: Avunu/python-devops-nix
+
+      # npm ci and npm run build in each directory releases.build names; the files they write under the
+      # addon, which git does not track (static/dist), are copied to OUT at their repository paths.
+      - id: overlay
+        name: odoo-nix release overlay
+        env:
+          OUT: ${{ runner.temp }}/overlay
+        run: |
+          set -euo pipefail
+          odoo-nix release overlay --out "$OUT"
+          echo "files=$(find "$OUT" -type f | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+
+      - if: steps.overlay.outputs.files != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: production-overlay
+          path: ${{ runner.temp }}/overlay
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  # 4. The release, written to production.
+  production:
+    name: production
+    needs: [target, overlay]
+    # Holds the CI App's key: always a fresh GitHub-hosted runner, whatever runs-on says.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # the checkout (the repository may be private); the push uses the App's token
+    steps:
+      - name: The release flow needs the CI App
+        env:
+          ENABLED: ${{ inputs.client-id != '' && secrets.APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$ENABLED" != true ]; then
+            echo "::error::writing production needs the CI App's token: set ci.github-app (\`odoo-nix repo doctor\` lists what the flow needs)"
+            exit 1
+          fi
+
+      # fetch-depth 0 brings every branch, production's last commit among them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.target.outputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      # This job holds the CI App's key, so nothing it installs is resolved at run time:
+      # odoo-nix-tools from Avunu/odoo-nix alone, at the full revision the tag's flake.lock pins,
+      # every dependency from that revision's py/odoo_nix_tools/uv.lock by hash and as a wheel,
+      # standards-core from Avunu/python-devops-nix at the revision that lock names, with a
+      # pinned uv and no uv cache (standards-install's `hardened`). Before the App's token is minted.
+      - uses: Avunu/python-devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+        with:
+          cli: odoo-nix
+          engine-input: odoo-nix
+          env-prefix: ODOO_NIX
+          install-spec: >-
+            odoo-nix-tools @ git+https://github.com/{owner}/{repo}@{rev}#subdirectory=py/odoo_nix_tools
+          hardened: "true"
+          source: Avunu/odoo-nix
+          project: py/odoo_nix_tools
+          git-sources: Avunu/python-devops-nix
+
+      # The release's own settings (releases.leave-out, releases.build) are the tag's: the release is what it
+      # was. The check stops a release whose addons are not at its version (the release PR's `versions`
+      # job did not finish).
+      - name: Check the release
+        env:
+          TAG: ${{ needs.target.outputs.tag }}
+        run: odoo-nix release production check --release "${TAG#v}"
+
+      - if: needs.overlay.outputs.files != '0'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: production-overlay
+          path: ${{ runner.temp }}/overlay
+
+      # The overlay comes from a job that ran the project's build: take plain files and directories only
+      # (`production build` also refuses a file outside the addons releases.build names).
+      - name: Only plain files in the overlay
+        if: needs.overlay.outputs.files != '0'
+        env:
+          OVERLAY: ${{ runner.temp }}/overlay
+        run: |
+          set -euo pipefail
+          odd="$(find "$OVERLAY" ! -type f ! -type d -print -quit)"
+          if [ -n "$odd" ]; then
+            echo "::error::the overlay holds ${odd#"$OVERLAY"/}, which is not a plain file"
+            exit 1
+          fi
+
+      - name: Make the production commit
+        id: build
+        env:
+          TAG: ${{ needs.target.outputs.tag }}
+          OVERLAY: ${{ runner.temp }}/overlay
+          FILES: ${{ needs.overlay.outputs.files }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          parent=""
+          if git rev-parse --verify --quiet refs/remotes/origin/production >/dev/null; then
+            parent="$(git rev-parse refs/remotes/origin/production)"
+          fi
+          args=(--source "refs/tags/$TAG" --version "${TAG#v}")
+          if [ "$FILES" != 0 ]; then
+            args+=(--overlay "$OVERLAY")
+          fi
+          if [ -n "$parent" ]; then
+            args+=(--parent "$parent")
+          fi
+          sha="$(odoo-nix release production build "${args[@]}")"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "parent=$parent" >> "$GITHUB_OUTPUT"
+
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      # The push authenticates through a header given to this step's git command only (nothing is written to
+      # .git/config), and is never forced. A release already on production (its sha is production's own)
+      # pushes nothing.
+      - name: Push production
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SHA: ${{ steps.build.outputs.sha }}
+          PARENT: ${{ steps.build.outputs.parent }}
+          TAG: ${{ needs.target.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$SHA" = "$PARENT" ]; then
+            echo "::notice::production already has $TAG ($SHA)"
+            exit 0
+          fi
+          GIT_CONFIG_COUNT=1
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          echo "::add-mask::$GIT_CONFIG_VALUE_0"
+          git push origin "$SHA:refs/heads/production"
+          echo "::notice::production is $SHA ($TAG)"
