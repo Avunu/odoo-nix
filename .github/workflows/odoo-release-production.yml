@@ -45,9 +45,10 @@ on:
         default: "24"
       runs-on:
         description: >-
-          Ignored, kept for the callers that pass it: every job runs on ubuntu-latest. The jobs
-          that hold the CI App's key (release-please, versions, production) and overlay, whose files
-          production takes with the App's token.
+          Ignored, kept for the callers that pass it: every job runs on GitHub-hosted
+          ubuntu-latest. That covers the jobs that hold the CI App's key (release-please,
+          versions, production) and overlay, whose built files production pushes with the
+          App's token.
         type: string
         default: '["ubuntu-latest"]'
       client-id:
@@ -158,18 +159,24 @@ jobs:
           project: py/odoo_nix_tools
           git-sources: Avunu/python-devops-nix
 
-      # Reads manifests and folder names only; no token yet.
+      # Reads manifests and folder names only; no token yet. The tool edits manifests and
+      # migrations/ folders and nothing else, so only those paths are listed for the commit:
+      # anything else left in the workspace (installer output, a stray file) is never committed.
       - name: Set the addon versions and name the pending migrations
         id: apply
+        env:
+          PATHS: ${{ runner.temp }}/release-paths
         run: |
           set -euo pipefail
           version="$(jq -r '.["."]' .release-please-manifest.json)"
           odoo-nix release versions --release "$version"
-          if [ -z "$(git status --porcelain)" ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            git status --short
+          git ls-files -z --modified --deleted --others --exclude-standard \
+            | { grep -zE '(^|/)(__manifest__\.py|migrations/.+)$' || true; } > "$PATHS"
+          if [ -s "$PATHS" ]; then
+            tr '\0' '\n' < "$PATHS"
             echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -194,10 +201,11 @@ jobs:
           SLUG: ${{ steps.app-token.outputs.app-slug }}
           BRANCH: ${{ needs.release-please.outputs.pr-branch }}
           VERSION: ${{ steps.apply.outputs.version }}
+          PATHS: ${{ runner.temp }}/release-paths
         run: |
           set -euo pipefail
           id="$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)"
-          git add -A
+          xargs -0 -r git add -A -- < "$PATHS"
           git -c user.name="${SLUG}[bot]" -c user.email="${id}+${SLUG}[bot]@users.noreply.github.com" \
             commit -q -m "chore(release): set the addon versions to $VERSION and name the pending migrations"
           GIT_CONFIG_COUNT=1
@@ -336,6 +344,25 @@ jobs:
           source: Avunu/odoo-nix
           project: py/odoo_nix_tools
           git-sources: Avunu/python-devops-nix
+
+      # Production is written only from a release that went through the integration branch (its
+      # pull request, its review, its checks). A tag on any other commit, a dispatch's included, is
+      # refused: its tree would otherwise reach production without review, and its version.txt would
+      # set the rollback guard for every later release.
+      - name: The tag is on the integration branch
+        env:
+          TAG: ${{ needs.target.outputs.tag }}
+          INTEGRATION: ${{ inputs.integration-branch }}
+        run: |
+          set -euo pipefail
+          if ! git rev-parse --verify --quiet "refs/remotes/origin/$INTEGRATION" >/dev/null; then
+            echo "::error::origin/$INTEGRATION is not fetched: cannot tell whether $TAG is on it"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "refs/tags/$TAG" "refs/remotes/origin/$INTEGRATION"; then
+            echo "::error::$TAG is not on $INTEGRATION: production is written only from a release made there"
+            exit 1
+          fi
 
       # The release's own settings (releases.leave-out, releases.build) are the tag's: the release is what it
       # was. The check stops a release whose addons are not at its version (the release PR's `versions`
