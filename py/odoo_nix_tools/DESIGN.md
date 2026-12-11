@@ -37,7 +37,7 @@ to `py/odoo_nix_tools/odoo_nix_tools/` when they name Python or `data/`, else to
 | Editor | Pylance and ty off, Odoo LS on; `Odoo.serverConfigPath` is forbidden and never seeded (`bd59032`) |
 | Config file | `[tool.odoo-nix]` lives in odoo-nix's own uv project file: root `pyproject.toml` in a project, `nix/pyproject.toml` in addons mode. Addon repositories have no root `pyproject.toml` (verified: none of the 10 has one) |
 | Inputs block | owns `odoo-nix` and `standards-profile` only; `ocb`/`oca-*`/other addon-repo inputs stay with addons mode (Amendments; core §5.6.4) |
-| Release flow | `develop+series`: PRs to `develop`, post-merge `chore(release): bump <addons>` with the CI App, fast-forward of the series branch named in `.odoo-series` once checks are green; `mirror.yml` retired; no strict checks; projects keep releases off (Amendments) |
+| Release flow | `develop+series`: PRs to `develop`, post-merge `chore(release): bump <addons>` with the CI App, fast-forward of the series branch named in `.odoo-series` once checks are green; `mirror.yml` retired; no strict checks; projects keep releases off unless they choose `releases.branching = "production"` (§2.2.2, Amendments 2026-12-11) |
 | Adoption precondition | an addon repository opts in only once its addons-mode files are tracked (the `feat/dev-env` PR merged, or `odoo-init --addons` in the same run): `develop` of all 10 repositories has no `flake.nix` and no `nix/` today (`git ls-tree develop`, verified) (§3.4 preflight, §8.2) |
 | Pending sign-off | deviation `drop-external-deps` (§3.0) goes beyond the two hooks the user agreed to skip (`oca-gen-addon-readme`, `oca-update-pre-commit-excluded-addons`); it stays `proposed` until the user decides (review item P3-7) |
 
@@ -567,6 +567,41 @@ other than the series.
 - **Repo policy** (`fleet.repo_policy_values`, odoo-nix's own `repo-policy/rulesets/integration.json` with
   `{integration_label}` and `{integration_refs}`): one integration ruleset over `refs/heads/*.0`, no bypass, and
   the core's tags ruleset over `refs/tags/*`. Doctor checks the App's variable and secret.
+
+#### 2.2.2 `production`: a project's release-please releases and its `production` branch (3.4)
+
+Decision (2026-12-11, amending "projects keep releases off"): a project may release. `releases.branching =
+"production"` (a project only; `preflight` refuses it in an addon repository) releases the integration branch
+(`main`) with release-please as ONE version for every custom addon, and writes each release to a `production`
+branch. The flow was first hand-rolled in odoo-ab (`scripts/release/`) and is ported here; a profile shared by
+addon repositories and projects keeps `branching = "series"` and a project overrides it in its own table, so
+nothing changes for a project that sets nothing (it renders no flow, as before).
+
+`BRANCHING["production"]` (`flow="none"`, `release_branch` `"production"`, `release_pattern`
+`refs/heads/production`, `release_label` `production`, `tags=False`): nothing in the core moves the branch, so no
+audit row or fast-forward applies; the release ruleset ("production (release automation only)", bypass =
+`repo-policy.release-bypass`) is the one every release branch gets.
+
+- **Config** (`[tool.odoo-nix.releases]`): `leave-out` (addon names that stay on `main`), `build` (as under
+  `series`). The branch is always `production`.
+- **Files**: `release-please-config.json` (one `simple` package `.`, `include-v-in-tag`, `exclude-paths` =
+  `custom/<leave-out addon>`, title pattern `chore(release): release ${version}`) and
+  `.release-please-manifest.json` (`{".": <version.txt>}`, so `sync --check` holds after release-please moves both),
+  both `whole`; `release.yml` (third branch of the template); the `release-production` pre-commit hook
+  (`odoo-nix release production check`). `version.txt` and `CHANGELOG.md` are release-please's.
+- **Flow** (`odoo-release-production.yml`): release-please (App token) → `versions` on the release PR's branch
+  (`odoo-nix release versions`: each addon's manifest `<series>.X.Y.Z` and `migrations/next/` renamed to that
+  version) → `overlay` (front ends built from the tag, no secret) → `production` (`release production check`,
+  then `release production build`: one commit from the tag's tree through a scratch index, leave-out addons and
+  their `modules.txt` lines removed, overlay files added only inside the addons `build` names; parent =
+  production's last, never a rollback; pushed without force). `workflow_dispatch` `tag` rewrites a release.
+- **Policy**: outside release-please's release PR (`release-please--branches--<integration>`), `pr_checks`
+  refuses a hand-moved manifest `version`, `version.txt`, `CHANGELOG.md`, `.release-please-manifest.json` and a
+  version-named `migrations/` folder.
+- The key jobs (`release-please`, `versions`, `production`) follow the same hardening as `odoo-release-please.yml`
+  and are pinned in `tests/app_key_jobs.py`.
+
+Reference docs: `docs/standards/production-releases.md`.
 
 ### 2.3 Discovery (`discover.py`)
 

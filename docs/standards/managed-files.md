@@ -3,7 +3,7 @@ title: Managed files
 description: Every file odoo-nix's standards write, which module owns it, how each kind merges with what you wrote, the local regions, the retire rules, the checks sync reports, and each place odoo-nix changes OCA's rules.
 order: 3
 tags: [standards, managed-files, sync, oca, pre-commit]
-updated: 2026-11-04
+updated: 2026-12-11
 ---
 
 `odoo-nix sync --write` writes the files below for the modules that are on, and `sync --check` reports any that differ. A module that turns off takes its files back out.
@@ -34,7 +34,8 @@ updated: 2026-11-04
 | `.github/workflows/ci.yml` | `ci` | whole, when the `lint` or the `test` gate is on: a lint module, or `tests` with an installable addon that is not `untested` ([CI](ci.md)) |
 | `.github/workflows/pr-policy.yml` | `ci` | whole, only with `commits` or `releases` on (the `pr-policy` gate) |
 | `.github/workflows/deps.yml` | `ci` | whole |
-| `.github/workflows/release.yml` | `releases` | whole, only where the checkout has a release branch |
+| `.github/workflows/release.yml` | `releases` | whole, only where the checkout has a release branch, or a project releases to `production` |
+| `release-please-config.json`, `.release-please-manifest.json` | `releases` | whole, no header; under `series` and `production` |
 | `README.md` | `readme` with `addons-table` | block `addons-table` at the end; overridable |
 
 "Overridable" means an org profile's `templates/` may replace the template ([Profiles](profiles.md#an-organisations-profile)).

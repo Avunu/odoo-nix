@@ -3,7 +3,7 @@ title: Versioning
 description: How odoo-nix and odoo-nix-tools are released and pinned, the frozen profile snapshots, the version-skew checks, how a release reaches your repositories, and the addons' <series>.x.y.z releases (tagged per addon by release-please, with a zip and a wheel each).
 order: 5
 tags: [standards, versioning, releases, skew]
-updated: 2026-11-17
+updated: 2026-12-11
 ---
 
 ## odoo-nix's own releases
@@ -53,7 +53,7 @@ Under `releases` (addon repositories), each addon carries its own version, `<ser
 | `feat:` | y, z to 0 | `18.0.1.3.0` |
 | `!` or `BREAKING CHANGE` | x, y and z to 0 | `18.0.2.0.0` |
 
-A change only under `tests/`, `readme/`, `i18n/`, `i18n_extra/` or `static/description/` raises nothing (nor does a `docs:` commit to a README). The version prefix must be the series (`17.0.1.0.0` in an 18.0 repository is a `check manifests` problem). Two branchings release addons: `series`, where release-please tags each release and publishes it with its zip and wheel, and `develop+series`, a post-merge bump with no tags.
+A change only under `tests/`, `readme/`, `i18n/`, `i18n_extra/` or `static/description/` raises nothing (nor does a `docs:` commit to a README). The version prefix must be the series (`17.0.1.0.0` in an 18.0 repository is a `check manifests` problem). Two branchings release addons (a project has a third, [`production`](production-releases.md)): `series`, where release-please tags each release and publishes it with its zip and wheel, and `develop+series`, a post-merge bump with no tags.
 
 ### `series`: parallel series branches, tagged releases
 
@@ -92,4 +92,4 @@ With `repo-policy` on, one ruleset guards every series branch (`refs/heads/*.0`:
 
 Nothing but the release automation moves the series branch: with `repo-policy` on, its ruleset is the series alone (`refs/heads/18.0`), so a maintenance branch of another series, such as Dependabot's second target `17.0`, still merges pull requests. The `trunk` branching has no release branch and no flow: pull requests target `main` and versions are yours.
 
-A project has no series branch: its release branch is `""`, so neither `release.yml` nor a release ruleset is rendered, and its integration ruleset lets no actor bypass it.
+A project has no series branch: under `series` or `develop+series` its release branch is `""`, so neither `release.yml` nor a release ruleset is rendered, and its integration ruleset lets no actor bypass it. A project releases with `branching = "production"` instead: [Production releases](production-releases.md).
