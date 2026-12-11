@@ -122,8 +122,26 @@ def release_manifest(
 
 
 def manifest_paths(root: Path, addons_dir: str) -> list[Path]:
-    """Every addon's ``__manifest__.py`` directly under ``addons_dir``."""
+    """Every addon's ``__manifest__.py`` directly under ``addons_dir``, installable or
+    not."""
     return sorted((root / addons_dir).glob("*/__manifest__.py"))
+
+
+def installable_paths(root: Path, addons_dir: str) -> list[Path]:
+    """The manifests of the addons a release versions: those not marked
+    ``installable: False``. A manifest that cannot be read stays, so the command that
+    needs its version reports it."""
+    found = []
+    for manifest in manifest_paths(root, addons_dir):
+        try:
+            data = manifests.literal(
+                manifest.read_text(encoding="utf-8"), str(manifest)
+            )
+        except ValueError:
+            data = {}
+        if data.get("installable", True):
+            found.append(manifest)
+    return found
 
 
 def _folders(addon_dir: Path) -> set[str]:
@@ -142,7 +160,7 @@ def folder_problems(root: Path, addons_dir: str) -> list[str]:
     """Each addon's version that is no ``<series>.X.Y.Z`` and each migration folder
     Odoo would skip (it is no version, and not ``next``, ``tests`` or ``0.0.0``)."""
     found: list[str] = []
-    for manifest in manifest_paths(root, addons_dir):
+    for manifest in installable_paths(root, addons_dir):
         base = manifest.parent
         where = f"{addons_dir}/{base.name}"
         path = f"{where}/__manifest__.py"
@@ -174,7 +192,7 @@ def release_problems(root: Path, addons_dir: str, release: str) -> list[str]:
     """
     wanted = release_triplet(release)
     found: list[str] = []
-    for manifest in manifest_paths(root, addons_dir):
+    for manifest in installable_paths(root, addons_dir):
         where = f"{addons_dir}/{manifest.parent.name}"
         path = f"{where}/__manifest__.py"
         text = manifest.read_text(encoding="utf-8")
@@ -200,7 +218,7 @@ def apply_release(root: Path, addons_dir: str, release: str) -> list[str]:
     """
     # Every addon is checked before any is written: a refusal leaves the tree as it was.
     plan: list[tuple[Path, str, str, str | None]] = []
-    for manifest in manifest_paths(root, addons_dir):
+    for manifest in installable_paths(root, addons_dir):
         text = manifest.read_text(encoding="utf-8")
         new_text, folder = release_manifest(
             f"{addons_dir}/{manifest.parent.name}",
@@ -235,7 +253,7 @@ def rehearse(root: Path, addons_dir: str) -> list[str]:
     if state.exists():
         raise ConfigError(f"{REHEARSAL} exists: run `odoo-nix release rehearse --undo`")
     done: dict[str, dict[str, str]] = {}
-    for manifest in manifest_paths(root, addons_dir):
+    for manifest in installable_paths(root, addons_dir):
         addon = manifest.parent.name
         pending = manifest.parent / "migrations" / PENDING
         if not pending.is_dir() or not any(pending.glob("*.py")):

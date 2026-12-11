@@ -25,8 +25,10 @@ under the addon's ``static/`` to DIR, at repository-relative paths.
 
 ``production check [--release X.Y.Z]``: the production settings and the addons agree; with
 a release, every addon is at its version and ``next`` is empty. ``production build
---source REV --version X.Y.Z [--parent REV] [--overlay DIR]``: print the sha of
-production's commit for that release (git objects only; nothing moves).
+--source REV --version X.Y.Z [--parent REV] [--overlay DIR] [--allow-rollback]
+[--repair]``: print the sha of production's commit for that release (git objects only;
+nothing moves). A release the parent already carries gives the parent; ``--repair`` makes
+a new commit anyway, ``--allow-rollback`` builds one older than the parent's.
 
 ``rehearse [--undo]``: make the working tree look like a release, to try
 ``migrations/next``.
@@ -49,7 +51,7 @@ from standards_core.commands import Command, help_text
 from standards_core.common import repo
 from standards_core.common.report import CLEAN, DRIFT, ConfigError
 
-from odoo_nix_tools import addonversions, production, releaseplease
+from odoo_nix_tools import addonversions, production, release, releaseplease
 from odoo_nix_tools.commands import common
 
 if TYPE_CHECKING:
@@ -145,16 +147,12 @@ def _package(rc: RepoConfig, args: argparse.Namespace) -> int:
     return CLEAN
 
 
-# The branching whose release branch is derived from a release (a project).
-PRODUCTION = "production"
-
-
 def _require_production(rc: RepoConfig) -> None:
     branching = (rc.cfg.get("releases") or {}).get("branching")
     shape = rc.facts.get("shape")
-    if shape != "project" or branching != PRODUCTION:
+    if shape != "project" or branching != release.PRODUCTION:
         raise ConfigError(
-            f'this step needs a project with releases.branching = "{PRODUCTION}"'
+            f'this step needs a project with releases.branching = "{release.PRODUCTION}"'
             f" (this is {shape} with {branching or 'no branching'})"
         )
     if not rc.modules.get("releases"):
@@ -192,7 +190,12 @@ def _production(rc: RepoConfig, args: argparse.Namespace) -> int:
     conf = _settings(rc)
     root = Path(rc.root)
     if args.production_step == "check":
-        found = production.check(root, conf, args.release)
+        found = production.check(
+            root,
+            conf,
+            args.release,
+            str(rc.facts.get("config_file") or "pyproject.toml"),
+        )
         for line in found:
             print(line, file=sys.stderr)
         if not found:
@@ -208,6 +211,7 @@ def _production(rc: RepoConfig, args: argparse.Namespace) -> int:
             overlay_dir=Path(args.overlay) if args.overlay else None,
             config_file=str(rc.facts.get("config_file") or "pyproject.toml"),
             allow_rollback=args.allow_rollback,
+            repair=args.repair,
         )
     )
     return CLEAN
@@ -309,6 +313,11 @@ def register(sub: argparse._SubParsersAction, product: Product) -> None:
         "--allow-rollback",
         action="store_true",
         help="build a release older than the one on production",
+    )
+    b.add_argument(
+        "--repair",
+        action="store_true",
+        help="build a new commit for a release production already has",
     )
     r = steps.add_parser(
         "rehearse", help="make the working tree look like a release, to try next/"

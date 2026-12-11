@@ -124,12 +124,12 @@ class PrCheck(TempRepos):
         git(self.root, "checkout", "-q", "-b", "topic")
         self.head = git(self.root, "rev-parse", "HEAD").strip()
 
-    def check(self, head_ref: str, changed: list[str]) -> list[str]:
+    def check(self, head_ref: str, changed: list[str], base: str = "main") -> list[str]:
         rules = Rules(
             scheme=PRODUCT.version_schemes["odoo-series"],
             cfg={"releases": {"branching": "production"}, "series": "18.0"},
             facts={"series": "18.0"},
-            integration="main",
+            integration=base,
         )
 
         def show(rev: str, path: str) -> str | None:
@@ -144,7 +144,7 @@ class PrCheck(TempRepos):
         head = git(self.root, "rev-parse", "HEAD").strip()
         pr = PrContext(
             root=self.root,
-            base_ref="main",
+            base_ref=base,
             head_sha=head,
             head_ref=head_ref,
             title="feat(ab_core): x",
@@ -186,6 +186,16 @@ class PrCheck(TempRepos):
         found = self.check("topic", ["custom/ab_core/migrations/18.0.0.2.0/post.py"])
         self.assertEqual(len(found), 1)
         self.assertIn("migrations/next/", found[0])
+
+    def test_a_base_branch_that_is_not_fetched_is_said(self) -> None:
+        path = self.root / "custom/ab_core/migrations/18.0.0.2.0/post.py"
+        path.parent.mkdir(parents=True)
+        path.write_text("")
+        found = self.check(
+            "topic", ["custom/ab_core/migrations/18.0.0.2.0/post.py"], base="gone"
+        )
+        self.assertEqual(len(found), 1)
+        self.assertIn("'gone' is not fetched", found[0])
 
     def test_next_and_the_every_upgrade_folder_are_fine(self) -> None:
         for rel in (

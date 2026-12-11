@@ -34,7 +34,7 @@ from standards_core.scaffold import engine
 from standards_core.scaffold.engine import Item
 from standards_core.scaffold.handlers import NpmLockHandler, UvLockHandler
 
-from odoo_nix_tools import discover, series
+from odoo_nix_tools import discover, release, series
 
 if TYPE_CHECKING:
     from standards_core.common.config import Resolved
@@ -163,7 +163,7 @@ def preflight(checkout: Checkout, resolved: Resolved) -> None:
             f" series branch it releases to, and it is {integration}: create develop and"
             " make it the default branch (or set integration-branch)"
         )
-    if _on(modules, "releases") and branching == "production":
+    if _on(modules, "releases") and branching == release.PRODUCTION:
         _production_preflight(cfg, facts, checkout.root)
     if _on(modules, "releases") and branching == "series" and shape == "addons":
         # A project has no addons to tag: it renders no release flow, as under
@@ -183,7 +183,7 @@ def _production_preflight(
 ) -> None:
     """``releases.branching = "production"`` serves a project whose settings name real
     addons and whose ``version.txt`` (when it has one) is ``x.y.z``."""
-    from odoo_nix_tools import release, releaseplease
+    from odoo_nix_tools import releaseplease
 
     if facts["shape"] != "project":
         raise ConfigError(
@@ -194,17 +194,11 @@ def _production_preflight(
     names = {str(a["name"]) for a in facts.get("addons", [])}
     builds = (cfg.get("releases") or {}).get("build") or {}
     if unknown := sorted(set(builds) - names):
-        raise ConfigError(
-            f"releases.build names {', '.join(unknown)}, which no addon of this"
-            " repository is"
-        )
+        raise ConfigError(release.unknown_addons("build", unknown))
     if left := sorted(
         set(builds) & set((cfg.get("releases") or {}).get("leave-out") or [])
     ):
-        raise ConfigError(
-            f"releases.build names {', '.join(left)}, which releases.leave-out"
-            " leaves out of production"
-        )
+        raise ConfigError(release.left_out_builds(left))
     releaseplease.production_manifest(root)
 
 
@@ -233,7 +227,7 @@ def notices(plan: Plan) -> list[str]:
     if facts["shape"] == "project":
         production = (plan.ctx.cfg.get("releases") or {}).get(
             "branching"
-        ) == "production"
+        ) == release.PRODUCTION
         for module in ("releases", "packaging"):
             if module == "releases" and production:
                 continue  # a project's own flow

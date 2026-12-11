@@ -14,7 +14,10 @@ the tag's tree:
 ``build`` works on git objects only, through a scratch index: the working tree, the index
 and every branch stay as they are. The caller pushes the printed sha to
 ``refs/heads/production``. The release is what its tag was: ``leave-out`` is read from
-the tag's own ``pyproject.toml``, not from the checkout's.
+the tag's own ``pyproject.toml``, not from the checkout's resolved settings, so it has to
+be in the project's own ``[tool.odoo-nix.releases]`` (``check`` says so when it is not).
+Building a release that is already on production (its ``version.txt``) returns production's
+commit; ``repair`` makes a new commit on top of it instead.
 
 ``overlay`` makes the directory ``build`` takes: it runs each ``releases.build`` front-end
 build and copies the files it wrote under the addon's ``static/`` (untracked ones) to
@@ -24,8 +27,8 @@ refuses anything else, and anything that would replace a tracked file.
 
 from __future__ import annotations
 
-import ast
 import os
+import stat
 import tempfile
 import tomllib
 from collections.abc import Mapping
@@ -36,11 +39,9 @@ from subprocess import CalledProcessError, run
 from standards_core.common import repo
 from standards_core.common.report import ConfigError, EnvError
 
-from odoo_nix_tools import addonversions, releaseplease
+from odoo_nix_tools import addonversions, manifests, release, releaseplease
 
-BRANCH = "production"
 MODULES_FILE = "modules.txt"
-VERSION_FILE = "version.txt"
 # What a front-end build may add to production: files under <addon>/static/.
 OVERLAY_DIR = "static"
 
@@ -84,28 +85,49 @@ def leave_out_of(pyproject: str, where: str = "pyproject.toml") -> tuple[str, ..
 # --- reading the checkout ------------------------------------------------------------
 
 
-def custom_addons(root: Path, addons_dir: str) -> dict[str, list[str]]:
+def custom_addons(
+    root: Path, addons_dir: str, broken: list[str] | None = None
+) -> dict[str, list[str]]:
     """``{addon: its manifest's depends}`` for every addon directly under
-    ``addons_dir``."""
+    ``addons_dir``, installable or not (``leave-out`` may name either). A manifest that
+    is no dict literal is a ``ConfigError``, or a line in ``broken`` when it is given
+    (the addon then has no dependencies listed)."""
     found: dict[str, list[str]] = {}
     for manifest in addonversions.manifest_paths(root, addons_dir):
+        where = f"{addons_dir}/{manifest.parent.name}/__manifest__.py"
+        depends: object = []
         try:
-            data = ast.literal_eval(manifest.read_text(encoding="utf-8"))
-        except (SyntaxError, ValueError):
-            data = None
-        depends = data.get("depends", []) if isinstance(data, dict) else []
-        found[manifest.parent.name] = [str(name) for name in depends]
+            depends = manifests.literal(
+                manifest.read_text(encoding="utf-8"), where
+            ).get("depends", [])
+        except ValueError as e:
+            if broken is None:
+                raise ConfigError(str(e)) from e
+            broken.append(str(e))
+        found[manifest.parent.name] = (
+            [str(name) for name in depends] if isinstance(depends, list) else []
+        )
     return found
 
 
-def problems(root: Path, conf: Settings) -> list[str]:
+def problems(
+    root: Path, conf: Settings, config_file: str = "pyproject.toml"
+) -> list[str]:
     """What is wrong with the production settings and the addons they apply to."""
-    addons = custom_addons(root, conf.addons_dir)
     found: list[str] = []
-    for name in conf.leave_out:
-        if name not in addons:
+    addons = custom_addons(root, conf.addons_dir, found)
+    unknown = [name for name in conf.leave_out if name not in addons]
+    if unknown:
+        found.append(release.unknown_addons("leave-out", unknown))
+    own_file = root / config_file
+    if own_file.is_file():
+        own = leave_out_of(own_file.read_text(encoding="utf-8"), config_file)
+        if set(own) != set(conf.leave_out):
             found.append(
-                f"releases.leave-out: addon {name} is not in {conf.addons_dir}/"
+                f"releases.leave-out is {list(conf.leave_out)} here but {list(own)} in"
+                f" {config_file}: `production build` reads the tag's {config_file}"
+                " alone, so set it in the project's own [tool.odoo-nix.releases], not"
+                " in a profile"
             )
     for name, depends in addons.items():
         if name in conf.leave_out:
@@ -116,22 +138,26 @@ def problems(root: Path, conf: Settings) -> list[str]:
             for dependency in depends
             if dependency in conf.leave_out
         )
-    for name in conf.built:
-        if name not in addons:
-            found.append(f"releases.build: addon {name} is not in {conf.addons_dir}/")
-        elif name in conf.leave_out:
-            found.append(
-                f"releases.build: {name} is left out of production: nothing to build"
-            )
+    unknown = [name for name in conf.built if name not in addons]
+    if unknown:
+        found.append(release.unknown_addons("build", unknown))
+    left = [name for name in conf.built if name in conf.leave_out]
+    if left:
+        found.append(release.left_out_builds(left))
     found.extend(addonversions.folder_problems(root, conf.addons_dir))
     return found
 
 
-def check(root: Path, conf: Settings, release: str | None = None) -> list[str]:
-    """``problems``, and with ``release``, ``addonversions.release_problems``."""
-    found = problems(root, conf)
-    if release:
-        found += addonversions.release_problems(root, conf.addons_dir, release)
+def check(
+    root: Path,
+    conf: Settings,
+    version: str | None = None,
+    config_file: str = "pyproject.toml",
+) -> list[str]:
+    """``problems``, and with ``version``, ``addonversions.release_problems``."""
+    found = problems(root, conf, config_file)
+    if version:
+        found += addonversions.release_problems(root, conf.addons_dir, version)
     return found
 
 
@@ -148,7 +174,8 @@ def overlay(
 ) -> list[str]:
     """Run each ``releases.build`` front-end build (unless ``build`` is false) and copy
     the untracked files under the addon's ``static/`` to ``out`` at their repository-
-    relative paths; those paths. ``addons`` maps an addon's name to its path."""
+    relative paths; the paths copied, sorted. ``addons`` maps an addon's name to its
+    path."""
     copied: list[str] = []
     out.mkdir(parents=True, exist_ok=True)
     for name in conf.built:
@@ -193,6 +220,8 @@ def overlay_files(directory: Path, conf: Settings) -> list[tuple[str, Path]]:
                 raise ConfigError(f"--overlay: {here / name} is a symbolic link")
         for name in files:
             file = here / name
+            if not stat.S_ISREG(file.lstat().st_mode):
+                raise ConfigError(f"--overlay: {file} is not a regular file")
             rel = PurePosixPath(file.relative_to(directory).as_posix())
             if ".." in rel.parts or not str(rel).startswith(allowed):
                 where = ", ".join(allowed) or "nothing (releases.build is empty)"
@@ -212,6 +241,8 @@ def _git(
     env: Mapping[str, str] | None = None,
     stdin: str | None = None,
 ) -> str:
+    """``git -C root args``'s output, stripped. Not ``repo.git``: build needs a scratch
+    index (``env``), a message on ``stdin`` and an ``EnvError`` that shows git's stderr."""
     try:
         done = run(
             ["git", "-C", str(root), *args],
@@ -232,11 +263,18 @@ def _has(root: Path, rev: str, path: str) -> bool:
     return bool(_git(root, "ls-tree", "--name-only", rev, "--", path))
 
 
+def _shipped(root: Path, parent_sha: str) -> str | None:
+    """The release ``parent_sha`` carries (its ``version.txt``), None when it has none."""
+    if not _has(root, parent_sha, releaseplease.VERSION_FILE):
+        return None
+    return _git(root, "show", f"{parent_sha}:{releaseplease.VERSION_FILE}")
+
+
 def _refuse_rollback(root: Path, parent_sha: str, version: str) -> None:
     """A release older than the one on production would put production back."""
-    if not _has(root, parent_sha, VERSION_FILE):
+    shipped = _shipped(root, parent_sha)
+    if shipped is None:
         return
-    shipped = _git(root, "show", f"{parent_sha}:{VERSION_FILE}")
     if addonversions.release_triplet(shipped) > addonversions.release_triplet(version):
         raise ConfigError(
             f"production is at {shipped}, above release {version}: building it would "
@@ -254,13 +292,22 @@ def build(
     overlay_dir: Path | None = None,
     config_file: str = "pyproject.toml",
     allow_rollback: bool = False,
+    repair: bool = False,
 ) -> str:
     """The sha of production's commit for ``source`` (a tag or commit): the tree of
     ``source`` less the addons its own ``config_file`` leaves out, plus ``overlay_dir``,
-    on top of ``parent``. Prints and moves nothing; when ``parent``'s tree is already
-    that tree, ``parent`` itself."""
+    on top of ``parent``. Prints and moves nothing. A release is one commit: when
+    ``parent`` already carries ``version`` it is returned as it is, unless ``repair``
+    (then a new commit, unless the tree is the same too)."""
     addonversions.release_triplet(version)
     source_sha = _git(root, "rev-parse", "--verify", f"{source}^{{commit}}")
+    parent_sha = (
+        _git(root, "rev-parse", "--verify", f"{parent}^{{commit}}") if parent else None
+    )
+    if parent_sha and not allow_rollback:
+        _refuse_rollback(root, parent_sha, version)
+    if parent_sha and not repair and _shipped(root, parent_sha) == version:
+        return parent_sha  # this release is already on production
     # The source's own settings: the release is what it was.
     leave_out = (
         leave_out_of(_git(root, "show", f"{source_sha}:{config_file}"), config_file)
@@ -286,7 +333,8 @@ def build(
         for rel, file in files:
             if rel in tracked:
                 raise ConfigError(f"--overlay: {rel} is tracked: it would replace it")
-            blob = _git(root, "hash-object", "-w", "--", str(file))
+            # No filters: .gitattributes (ident, an LFS rule) must not change built bytes.
+            blob = _git(root, "hash-object", "-w", "--no-filters", "--", str(file))
             mode = "100755" if os.access(file, os.X_OK) else "100644"
             _git(
                 root,
@@ -298,13 +346,8 @@ def build(
             )
         tree = _git(root, "write-tree", env=env)
 
-    parent_sha = (
-        _git(root, "rev-parse", "--verify", f"{parent}^{{commit}}") if parent else None
-    )
-    if parent_sha and not allow_rollback:
-        _refuse_rollback(root, parent_sha, version)
     if parent_sha and _git(root, "rev-parse", f"{parent_sha}^{{tree}}") == tree:
-        return parent_sha  # this release is already on production
+        return parent_sha  # nothing to repair
     name = f"v{version}"
     added = f"{len(files)} built file(s)" if files else "nothing"
     message = (

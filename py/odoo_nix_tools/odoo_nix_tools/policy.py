@@ -16,14 +16,13 @@ other pull request: release-please would release from the old version and overwr
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from standards_core.common import repo
 from standards_core.common.report import EnvError
 
-from odoo_nix_tools import manifests
+from odoo_nix_tools import addonversions, manifests, releaseplease
 
 if TYPE_CHECKING:
     from standards_core.commands.policy import PrContext
@@ -121,10 +120,11 @@ _PRODUCTION_WHY = (
     " footer to choose the version)"
 )
 # release-please's own files, at the root.
-RELEASE_FILES = ("version.txt", "CHANGELOG.md", ".release-please-manifest.json")
-# Odoo's rule for a migration folder's name (odoo/modules/migration.py VERSION_RE);
-# `0.0.0` is the folder that runs on every upgrade, `next` is where new scripts wait.
-_MIGRATION_FOLDER = re.compile(r"^((\d+)\.0\.)?\d+\.\d+(\.\d+)?$")
+RELEASE_FILES = (
+    releaseplease.VERSION_FILE,
+    "CHANGELOG.md",
+    releaseplease.MANIFEST_FILE,
+)
 
 
 def _production_files(pr: PrContext) -> list[str]:
@@ -146,7 +146,7 @@ def _production_files(pr: PrContext) -> list[str]:
             or parts[0] != root
             or parts[2] != "migrations"
             or parts[3] == "0.0.0"
-            or not _MIGRATION_FOLDER.match(parts[3])
+            or not addonversions.FOLDER.match(parts[3])
         ):
             continue
         base = base or _merge_base(pr)
