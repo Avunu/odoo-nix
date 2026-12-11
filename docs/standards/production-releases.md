@@ -1,7 +1,7 @@
 ---
 title: Production releases
 description: The project release flow, `releases.branching = "production"`, where release-please releases `main` as one version and a robot writes each release to a `production` branch, with the addons' manifest versions and migration folders named by the release.
-order: 6
+order: 5
 tags: [standards, releases, production, release-please, migrations, projects]
 updated: 2026-12-11
 ---
@@ -29,6 +29,9 @@ Servers follow `production`. It carries the bumped `version.txt`, the new `CHANG
 - **Manifest** is an addon's `__manifest__.py`. Its `version` is `<series>.X.Y.Z`: `18.0.0.3.0` is series `18.0`, release `0.3.0`.
 - **Migration script** is a Python file in an addon's `migrations/<version>/` that fixes data or tables when a database upgrades past that version.
 - **Leave-out addon** is an addon that stays on `main` and is not written to `production` (a demo-data addon, say).
+- **Overlay** is the set of built files (the front end's `static/dist`, say) that `main` does not track. A job builds them from the tag, and the `production` commit adds them on top of the tag's tree.
+- **Ruleset** is a GitHub setting that limits what can be done to a branch, for example who may push to it. `production`'s lets only the CI App push.
+- **exclude-paths** is a release-please setting: a commit that touches only the folders listed there makes no release and no changelog line. odoo-nix fills it from `leave-out`.
 - **CI App** is the GitHub App ([CI](ci.md)) whose token opens the release PR and pushes `production`, so what the robot does starts CI.
 
 ## Turn it on
@@ -46,7 +49,7 @@ build = { ab_app = "." }             # the front end: addon = the directory unde
 | Key | Meaning |
 | --- | --- |
 | `branching` | `"production"`. A project only; an addon repository is refused. |
-| `leave-out` | Addon names `production` omits. Each is also an `exclude-paths` entry in `release-please-config.json`, so a commit that touches only a leave-out addon makes no release and no changelog line. Its name is cut from `modules.txt` on `production`, and `check` fails when a kept addon depends on one that goes. |
+| `leave-out` | Addon names `production` omits. Each is also an `exclude-paths` entry in `release-please-config.json`, so a commit that touches only a leave-out addon makes no release and no changelog line. Its name is cut from `modules.txt` on `production`, and `check` fails when a kept addon depends on one that goes. Set it in the project's own `[tool.odoo-nix.releases]`, not in an org profile: `production build` reads it from the released tag's own `pyproject.toml`, so a profile's value would make `check` and `build` disagree. |
 | `build` | The existing [`releases.build`](versioning.md#series-parallel-series-branches-tagged-releases): `npm ci` and `npm run build` in that directory. What the build writes under the addon and git does not track (`static/dist`) is added to `production`. |
 
 `odoo-init --sync` then writes `release-please-config.json`, `.release-please-manifest.json` and `.github/workflows/release.yml`, and a `release-production` pre-commit hook that runs `odoo-nix release production check`. They are [managed files](managed-files.md): never edit them by hand, and never edit `version.txt`, `CHANGELOG.md` or an addon's manifest `version` either.
@@ -111,7 +114,7 @@ The database keeps the raised version, so use one you can rebuild.
 1. **A PR merges to `main`.** release-please opens or updates the release PR (`chore(release): release 0.2.0`). The `versions` job adds its commit to the PR's branch (it runs again whenever release-please rewrites the branch). CI runs on it, so it is reviewed like any PR.
 2. **Merge the release PR when you want to ship.** release-please tags the merge `v0.2.0` and publishes the GitHub release with the changelog section.
 3. **The `overlay` job builds the front ends** from the tag (`odoo-nix release overlay`). `main` does not track the built files. This job runs npm packages, so it holds no secret and no cache: the next job takes only its files.
-4. **The `production` job writes the commit** (`odoo-nix release production build`). It takes the tag's tree, removes the leave-out addons, cuts them from `modules.txt`, adds the built files (only inside the addons `releases.build` names, and only plain files) and makes one commit whose parent is `production`'s last. It pushes it without force.
+4. **The `production` job writes the commit** (`odoo-nix release production build`). It first refuses a tag whose commit is not on `main` (a run started by hand with `tag` included), so a tag pushed on an unreviewed branch can never reach `production`. It takes the tag's tree, removes the leave-out addons, cuts them from `modules.txt`, adds the built files (only inside the addons `releases.build` names, and only plain files) and makes one commit whose parent is `production`'s last. It pushes it without force.
 
 A release already on `production` pushes nothing, so re-running is safe. A release older than the one on `production` is refused, so running an old tag by hand cannot roll it back (`--allow-rollback` on `release production build` does it on purpose). If `overlay` or `production` fails, fix the cause and run the `release` workflow by hand (Actions → release → Run workflow) with `tag`, for example `v0.2.0`.
 
