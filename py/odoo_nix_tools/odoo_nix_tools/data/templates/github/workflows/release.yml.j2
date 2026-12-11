@@ -1,5 +1,37 @@
 {% import "github/workflows/_uses.j2" as w with context %}
-{% if release_please %}
+{% if release_please and release_please.production %}
+# Releases (odoo-nix docs: standards/versioning.md): release-please keeps one release PR
+# open on {{ branches.integration }} for the whole project, raising version.txt and the
+# changelog; the release PR's branch also gets every addon's manifest version
+# (`<series>.X.Y.Z`) and its `migrations/next` named for the release. Merging it tags
+# `vX.Y.Z`, and the CI App then writes one commit for that tag to the `{{ branches.release }}`
+# branch: the tag's tree without the addons `releases.leave-out` names, with the front
+# ends `releases.build` names built into it.
+name: release
+on:
+  push:
+    branches: [{{ branches.integration | json_string }}]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "A release tag (vX.Y.Z) to write the {{ branches.release }} commit for again"
+        type: string
+        default: ""
+permissions: {}
+concurrency:
+  group: release-{{ branches.integration }}
+  cancel-in-progress: false
+jobs:
+  release:
+    permissions:
+      contents: read
+    uses: {{ w.uses("odoo-release-production.yml") }}
+    with:
+      integration-branch: {{ branches.integration | json_string }}
+      runs-on: {{ cfg.ci["runs-on"] | yaml_json }}
+      {{ "tag: ${{ inputs.tag || '' }}" }}
+{{ w.app_with() }}{{ w.app_secrets() -}}
+{% elif release_please %}
 # Releases (odoo-nix docs: standards/versioning.md): release-please keeps one release PR
 # open on {{ branches.integration }}, raising each changed addon's version and changelog.
 # Merging it tags each released addon `<addon>-{{ series }}.x.y.z` and publishes its GitHub

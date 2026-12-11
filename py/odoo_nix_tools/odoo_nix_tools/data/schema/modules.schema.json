@@ -320,7 +320,7 @@
       "releases": {
         "type": "object",
         "additionalProperties": false,
-        "description": "Each addon's releases. Under branching = \"series\": release-please on each series branch, tags <addon>-<series>.x.y.z and a GitHub release per addon carrying its zip and wheel. Under \"develop+series\": the post-merge bump of each addon's version, and the series branch's fast-forward. Addon repositories only.",
+        "description": "Releases. Under branching = \"series\" (addon repositories): release-please on each series branch, tags <addon>-<series>.x.y.z and a GitHub release per addon carrying its zip and wheel. Under \"develop+series\" (addon repositories): the post-merge bump of each addon's version, and the series branch's fast-forward. Under \"production\" (projects): release-please on the integration branch releases the whole project (tags vX.Y.Z, every addon's version set in the release PR), and the CI App writes one commit per release to the production branch.",
         "properties": {
           "enable": {
             "type": "boolean",
@@ -344,7 +344,17 @@
               "type": "string",
               "minLength": 1
             },
-            "description": "Front ends to build into an addon's release package: addon name = the directory under it whose package.json has a build script (npm ci, then npm run build; what it writes under the addon, static/dist, goes into the zip and wheel). Repository-wide: set it in [tool.odoo-nix.releases]."
+            "description": "Front ends to build into an addon's release package: addon name = the directory under it whose package.json has a build script (npm ci, then npm run build; what it writes under the addon, static/dist, goes into the zip and wheel, or under production into the production commit). Repository-wide: set it in [tool.odoo-nix.releases]."
+          },
+          "leave-out": {
+            "type": "array",
+            "default": [],
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]+$"
+            },
+            "description": "Under branching = \"production\": the addons the production branch does not carry (a demo-data addon): removed from each release's tree and from modules.txt, and a commit that touches only them makes no release (release-please's exclude-paths)."
           }
         }
       },

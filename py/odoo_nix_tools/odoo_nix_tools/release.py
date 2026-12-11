@@ -7,6 +7,14 @@ raises each changed addon's version and writes its ``CHANGELOG.md``; merging it 
 ``<addon>-<series>.x.y.z`` and publishes a GitHub release carrying the addon's zip and
 wheel (``odoo-nix release``, ``releaseplease.py``). No branch is moved.
 
+``production`` (a project): pull requests go to ``main``. release-please keeps one release
+PR open there (the whole project is one release unit: ``version.txt``, ``CHANGELOG.md``,
+tags ``vX.Y.Z``); that PR's branch gets every custom addon's manifest version
+``<series>.X.Y.Z`` and its ``migrations/next`` renamed (``odoo-nix release versions``).
+After a release the CI App commits the tag's tree, minus the ``leave-out`` addons and plus
+the built front end, to the ``production`` branch (``odoo-nix release production build``).
+No branch equals a tag, and nothing here moves one.
+
 ``develop+series``: pull requests go to ``develop``; after a merge the CI App bumps each
 changed addon's version (``odoo-nix ci bump``: ``OdooSeries`` over the units
 ``ManifestTool`` reads) and fast-forwards the series branch ``.odoo-series`` names. A
@@ -83,7 +91,7 @@ class OdooSeries:
         self, text: str, cfg: Mapping[str, Any], facts: Facts
     ) -> list[str]:
         # release-please honours Release-As; only the post-merge bump has no use for it.
-        if (cfg.get("releases") or {}).get("branching") == SERIES:
+        if (cfg.get("releases") or {}).get("branching") in (SERIES, PRODUCTION):
             return []
         if _RELEASE_AS.search(text):
             return [
@@ -131,6 +139,11 @@ class ManifestTool:
 
 # The branching whose releases are release-please's tags (module docstring).
 SERIES = "series"
+# The branching of a project whose releases are release-please's tags on ``main`` and one
+# derived commit per release on the ``production`` branch (module docstring).
+PRODUCTION = "production"
+# The derived branch's name: fixed, so the release ruleset's pattern is too.
+PRODUCTION_BRANCH = "production"
 # release-please's tag is `<component><separator><x.y.z>`: with the component
 # `<addon>-<series>` and the separator ".", it reads `<addon>-<series>.x.y.z`, the addon's
 # full Odoo version, and release-please still parses it back (its tag pattern takes the
@@ -178,6 +191,16 @@ BRANCHING = MappingProxyType(
             # The tags ruleset (`<addon>-<series>.x.y.z` tags: fleet.repo_policy_values).
             tags=True,
         ),
+        PRODUCTION: Branching(
+            name=PRODUCTION,
+            # Nothing the core moves: the release workflow writes the derived commit.
+            flow="none",
+            integration=lambda cfg: "main",
+            release_branch=lambda cfg, facts: PRODUCTION_BRANCH,
+            # The ruleset that lets only the release automation write the branch.
+            release_pattern=f"refs/heads/{PRODUCTION_BRANCH}",
+            release_label=PRODUCTION_BRANCH,
+        ),
         "trunk": Branching(
             name="trunk",
             flow="none",
@@ -186,3 +209,17 @@ BRANCHING = MappingProxyType(
         ),
     }
 )
+
+
+def leave_out_paths(cfg: Mapping[str, Any], facts: Mapping[str, Any]) -> list[str]:
+    """The paths of ``releases.leave-out``'s addons, sorted; ConfigError for a name that
+    is no addon of the checkout."""
+    names = (cfg.get("releases") or {}).get("leave-out") or []
+    by_name = {str(a["name"]): str(a["path"]) for a in facts.get("addons", [])}
+    unknown = sorted(set(names) - set(by_name))
+    if unknown:
+        raise ConfigError(
+            f"releases.leave-out names {', '.join(unknown)}, which no addon of this"
+            " repository is"
+        )
+    return sorted(by_name[n] for n in set(names))
