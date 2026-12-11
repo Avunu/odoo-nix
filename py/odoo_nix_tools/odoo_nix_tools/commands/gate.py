@@ -265,7 +265,14 @@ def _postgres(ctx: GateContext) -> StepResult:
         return StepResult("skipped", "outside CI: the dev shell's PostgreSQL")
     data = ctx.root / TEST_DIR / "pg"
     shutil.rmtree(data, ignore_errors=True)
-    data.parent.mkdir(parents=True, exist_ok=True)
+    # Created empty, so that the NOCOW mark below lands on it before initdb writes into it.
+    data.mkdir(parents=True, exist_ok=True)
+    # On btrfs, a copy-on-write datadir turns every page write into a new extent (compressed first on
+    # the compress-force mounts the CI runners use) and every commit into a filesystem transaction.
+    # The dev shell's own helper marks it NOCOW. Best effort: off btrfs it does nothing, and without the
+    # helper on PATH the cluster is only slower.
+    with contextlib.suppress(FileNotFoundError):
+        ctx.run(["odoo-nix-db-nocow", "prepare", str(data)], ctx.root, ctx.env)
     # A unix socket path is at most 107 bytes: the socket goes in a short temp dir.
     sock = tempfile.mkdtemp(prefix="odoo-nix-pg-")
     result = ctx.sh(
@@ -286,7 +293,17 @@ def _postgres(ctx: GateContext) -> StepResult:
             "-l",
             str(data.parent / "pg.log"),
             "-o",
-            f"-k {sock} -c listen_addresses=''",
+            # The cluster is thrown away when the run ends, so nothing needs its writes to reach
+            # disk: no fsync, and no wait for the WAL at each commit.
+            " ".join(
+                [
+                    f"-k {sock}",
+                    "-c listen_addresses=''",
+                    "-c fsync=off",
+                    "-c full_page_writes=off",
+                    "-c synchronous_commit=off",
+                ]
+            ),
             "-w",
             "start",
         ],

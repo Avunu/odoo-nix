@@ -38,7 +38,7 @@ ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate test
 | Step | What | Module |
 | --- | --- | --- |
 | `modules` | the installable addons, less `[[tool.odoo-nix.untested]]` | `tests` |
-| `postgres` | under `ODOO_NIX_CI`, a throwaway cluster: its data directory is `.odoo-nix/test/pg`, its socket in a temporary directory | `tests` |
+| `postgres` | under `ODOO_NIX_CI`, a throwaway cluster: its data directory is `.odoo-nix/test/pg`, marked copy-on-write off on btrfs by `odoo-nix-db-nocow`, started with `fsync`, `full_page_writes` and `synchronous_commit` off (the cluster is thrown away after the run), its socket in a temporary directory | `tests` |
 | `odoo-test` | `odoo test <modules> --fresh-db --coverage tools/pyproject.toml --log .odoo-nix/test/odoo.log` | `tests` |
 | `checklog` | checklog-odoo over that log with `checklog-odoo.cfg` | `tests.checklog` |
 | `coverage` | combine, report against `fail_under`, write `coverage.xml` | `tests` |
