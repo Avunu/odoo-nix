@@ -14,8 +14,25 @@ workflow gives each one a first release at the series head before release-please
 run build`` in the directory it names for the addon). Name addons by name or path, or
 ``--all``.
 
-Exit 0, 1 when ``sync --check`` finds a version to write, 2 for the configuration, 3 for
-the environment.
+The ``production`` branching (a project; ``production.py``, ``addonversions.py``):
+
+``versions --release X.Y.Z``: set every addon's manifest version to ``<series>.X.Y.Z`` and
+rename ``migrations/next`` to that version (the release workflow runs it on release-please's
+PR branch, then commits and pushes).
+
+``overlay --out DIR``: run each ``releases.build`` front-end build and copy what it wrote
+under the addon's ``static/`` to DIR, at repository-relative paths.
+
+``production check [--release X.Y.Z]``: the production settings and the addons agree; with
+a release, every addon is at its version and ``next`` is empty. ``production build
+--source REV --version X.Y.Z [--parent REV] [--overlay DIR]``: print the sha of
+production's commit for that release (git objects only; nothing moves).
+
+``rehearse [--undo]``: make the working tree look like a release, to try
+``migrations/next``.
+
+Exit 0, 1 when ``sync --check`` finds a version to write (or ``production check`` a
+problem), 2 for the configuration, 3 for the environment.
 """
 
 from __future__ import annotations
@@ -23,6 +40,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -31,7 +49,7 @@ from standards_core.commands import Command, help_text
 from standards_core.common import repo
 from standards_core.common.report import CLEAN, DRIFT, ConfigError
 
-from odoo_nix_tools import releaseplease
+from odoo_nix_tools import addonversions, production, releaseplease
 from odoo_nix_tools.commands import common
 
 if TYPE_CHECKING:
@@ -127,9 +145,97 @@ def _package(rc: RepoConfig, args: argparse.Namespace) -> int:
     return CLEAN
 
 
+# The branching whose release branch is derived from a release (a project).
+PRODUCTION = "production"
+
+
+def _require_production(rc: RepoConfig) -> None:
+    branching = (rc.cfg.get("releases") or {}).get("branching")
+    shape = rc.facts.get("shape")
+    if shape != "project" or branching != PRODUCTION:
+        raise ConfigError(
+            f'this step needs a project with releases.branching = "{PRODUCTION}"'
+            f" (this is {shape} with {branching or 'no branching'})"
+        )
+    if not rc.modules.get("releases"):
+        raise ConfigError("the releases module is off: set releases.enable = true")
+
+
+def _settings(rc: RepoConfig) -> production.Settings:
+    return production.settings(
+        str(rc.facts.get("addons_root") or "custom"), rc.cfg.get("releases")
+    )
+
+
+def _versions(rc: RepoConfig, args: argparse.Namespace) -> int:
+    conf = _settings(rc)
+    lines = addonversions.apply_release(Path(rc.root), conf.addons_dir, args.release)
+    for line in lines or ["every addon is already at it"]:
+        print(line)
+    return CLEAN
+
+
+def _overlay(rc: RepoConfig, args: argparse.Namespace) -> int:
+    conf = _settings(rc)
+    addons = {str(a["name"]): str(a["path"]) for a in rc.facts.get("addons", [])}
+    out = Path(args.out)
+    if not out.is_absolute():
+        out = Path.cwd() / out
+    for rel in production.overlay(
+        Path(rc.root), addons, conf, out, build=not args.no_build
+    ):
+        print(rel)
+    return CLEAN
+
+
+def _production(rc: RepoConfig, args: argparse.Namespace) -> int:
+    conf = _settings(rc)
+    root = Path(rc.root)
+    if args.production_step == "check":
+        found = production.check(root, conf, args.release)
+        for line in found:
+            print(line, file=sys.stderr)
+        if not found:
+            print("production: ok")
+        return DRIFT if found else CLEAN
+    print(
+        production.build(
+            root,
+            conf,
+            source=args.source,
+            version=args.version,
+            parent=args.parent,
+            overlay_dir=Path(args.overlay) if args.overlay else None,
+            config_file=str(rc.facts.get("config_file") or "pyproject.toml"),
+            allow_rollback=args.allow_rollback,
+        )
+    )
+    return CLEAN
+
+
+def _rehearse(rc: RepoConfig, args: argparse.Namespace) -> int:
+    conf = _settings(rc)
+    step = addonversions.rehearse_undo if args.undo else addonversions.rehearse
+    for line in step(Path(rc.root), conf.addons_dir):
+        print(line)
+    return CLEAN
+
+
+# The steps of the production branching, which a project runs.
+PRODUCTION_STEPS = {
+    "versions": _versions,
+    "overlay": _overlay,
+    "production": _production,
+    "rehearse": _rehearse,
+}
+
+
 def run(args: argparse.Namespace) -> int:
     product: Product = args.product
     rc = common.load(product)
+    if args.step in PRODUCTION_STEPS:
+        _require_production(rc)
+        return PRODUCTION_STEPS[args.step](rc, args)
     _require_addons(rc)
     return {"sync": _sync, "unreleased": _unreleased, "package": _package}[args.step](
         rc, args
@@ -139,7 +245,8 @@ def run(args: argparse.Namespace) -> int:
 def register(sub: argparse._SubParsersAction, product: Product) -> None:
     p = sub.add_parser(
         "release",
-        help="the series release flow's steps: sync, unreleased, package",
+        help="the release flows' steps: sync, unreleased, package (series);"
+        " versions, overlay, production, rehearse (production)",
         description=help_text(product, "release", __doc__ or ""),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -169,6 +276,44 @@ def register(sub: argparse._SubParsersAction, product: Product) -> None:
         action="store_true",
         help="skip releases.build's front-end builds (package what is on disk)",
     )
+    v = steps.add_parser(
+        "versions",
+        help="set every addon's version to <series>.X.Y.Z and name migrations/next",
+    )
+    v.add_argument("--release", required=True, metavar="X.Y.Z", help="the release")
+    o = steps.add_parser(
+        "overlay", help="run the front-end builds and copy their output to --out"
+    )
+    o.add_argument("--out", required=True, help="the directory to copy to")
+    o.add_argument(
+        "--no-build",
+        action="store_true",
+        help="skip releases.build's front-end builds (copy what is on disk)",
+    )
+    prod = steps.add_parser(
+        "production", help="check the production settings; build production's commit"
+    )
+    ps = prod.add_subparsers(dest="production_step", required=True, metavar="STEP")
+    c = ps.add_parser("check", help="the settings and the addons agree")
+    c.add_argument(
+        "--release", metavar="X.Y.Z", help="also: every addon is at this release"
+    )
+    b = ps.add_parser("build", help="print the sha of production's commit")
+    b.add_argument("--source", required=True, help="the release's tag or commit")
+    b.add_argument("--version", required=True, metavar="X.Y.Z", help="the release")
+    b.add_argument("--parent", help="production's current commit; none for its first")
+    b.add_argument(
+        "--overlay", help="a directory of built files (odoo-nix release overlay)"
+    )
+    b.add_argument(
+        "--allow-rollback",
+        action="store_true",
+        help="build a release older than the one on production",
+    )
+    r = steps.add_parser(
+        "rehearse", help="make the working tree look like a release, to try next/"
+    )
+    r.add_argument("--undo", action="store_true", help="put the tree back")
     p.set_defaults(func=run)
 
 
