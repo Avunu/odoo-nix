@@ -1,4 +1,4 @@
-"""The `odoo ui` store: python-devops-nix's devtui plugin (devtui.plugin).
+"""The `odoo ui` store: devops-nix's devtui plugin (devtui.plugin).
 
 The catalog is the series' OCA modules (data/oca-modules.json) and the curated
 bundles, shown as stacks (data/oca-bundles.json), plus every module already in

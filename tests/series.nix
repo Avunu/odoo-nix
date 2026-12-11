@@ -40,27 +40,27 @@ let
 
   buildDeps = import ../lib/build-deps.nix {
     inherit pkgs;
-    base = inputs.python-devops-nix.lib;
+    base = inputs.devops-nix.lib;
   };
 
   # The dev guard rails, as a project would bake them: only the test env gets
   # them (lib/python.nix); odooPythonEnv -- what builtOdoo runs -- must not.
   devguard = import ../lib/devguard.nix {
     inherit pkgs;
-    base = inputs.python-devops-nix.lib;
+    base = inputs.devops-nix.lib;
     settings.guards.mail.port = mailcatchPort;
   };
 
   # journald-native log lines: every env gets them, odooPythonEnv included.
   journald = import ../lib/journald.nix {
     inherit pkgs;
-    base = inputs.python-devops-nix.lib;
+    base = inputs.devops-nix.lib;
   };
   # The autoreload watcher's filter: the dev and test environments only. Passed
   # here so the production assertions below can show it is left out.
   devwatch = import ../lib/devwatch.nix {
     inherit pkgs;
-    base = inputs.python-devops-nix.lib;
+    base = inputs.devops-nix.lib;
   };
 
   pythonEnvs = import ../lib/python.nix {
@@ -74,9 +74,9 @@ let
       journald
       devwatch
       ;
-    pythonLib = inputs.python-devops-nix.lib.python;
+    pythonLib = inputs.devops-nix.lib.python;
     coreSource = ocb;
-    # The package fixes (python-devops-nix's lib.python.overrides) are
+    # The package fixes (devops-nix's lib.python.overrides) are
     # lib/python.nix's own, so the fixture env is built the way a consumer's is.
     inherit (inputs) pyproject-nix pyproject-build-systems uv2nix;
   };
@@ -125,7 +125,7 @@ let
       mirrorTree = tree;
       targetPythonEnv = pythonEnvs.odooPythonEnv;
       cliScripts = null;
-      base = inputs.python-devops-nix.lib;
+      base = inputs.devops-nix.lib;
     };
   odooCli = mkCli "${projectName}-cli" builtOdoo;
 
@@ -251,7 +251,7 @@ let
     name = "${projectName}-measured-cli";
     rawOdooBin = measuredRawOdoo;
     targetPythonEnv = pythonEnvs.testPythonEnv;
-    base = inputs.python-devops-nix.lib;
+    base = inputs.devops-nix.lib;
   };
   # addons_path into the workspace copy: /ROOT becomes its path at run time.
   workspaceConf = mkConf "/ROOT";
@@ -586,7 +586,7 @@ in
     # the remote store -- here a directory laid out like the bucket
     # (<root>/<db>/<ts>.dump), the same code path the S3 store takes after
     # listing. The restore conventions shared with frappe-nix
-    # (python-devops-nix docs/conventions.md, Restore): neutralized and migrated by
+    # (devops-nix docs/conventions.md, Restore): neutralized and migrated by
     # default, overwriting unless --no-force, --force a warned no-op,
     # --files/--attachments, refused without the devguard unless
     # restore.requireDevguard is off, and --at in ISO 8601 or odoo-nix's
@@ -751,7 +751,7 @@ in
 
     # `odoo db migrate` from one build to the next, as the deploy-time
     # migration runs it (odoo-migrate.service): change detection, the
-    # --if-needed fast path, version drift, a verified snapshot (python-devops-nix's
+    # --if-needed fast path, version drift, a verified snapshot (devops-nix's
     # flow: lib.nixos.migrate.modules), rollback of a migration that fails
     # after committing, snapshot retention, and an uninitialised database left
     # alone.
@@ -831,7 +831,7 @@ in
       # something to update, so it snapshots).
       test "$(snapshots)" = 3
       grep -q "odoo-migrate($DB): rolling back from" v3.log
-      # A snapshot named before odoo-nix took the flow from python-devops-nix
+      # A snapshot named before odoo-nix took the flow from devops-nix
       # goes once as many new ones as --keep keeps exist.
       touch ./odoo-data/backups/"$DB"/premigrate/2026_01_01_00_00_00.dump
       psql -d "$DB" -c "delete from ir_config_parameter where key = 'odoo_nix.migrated_build'"

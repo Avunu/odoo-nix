@@ -15,15 +15,15 @@
 #     pyproject-nix = inputs.pyproject-nix;
 #     pyproject-build-systems = inputs.pyproject-build-systems;
 #     uv2nix = inputs.uv2nix;
-#     pythonLib = inputs.python-devops-nix.lib.python;
+#     pythonLib = inputs.devops-nix.lib.python;
 #     extraOverrides = final: prev: { ... };
 #   }
 #
 # The package set is uv2nix's, then, on a Mac, newer-macOS wheels in place of
-# sdists that cannot build (python-devops-nix's lib.python.newerMacosWheels),
-# then python-devops-nix's shared package fixes
+# sdists that cannot build (devops-nix's lib.python.newerMacosWheels),
+# then devops-nix's shared package fixes
 # (lib.python.overrides), then odoo-nix's own, then `extraOverrides`. Every
-# virtualenv goes through python-devops-nix's stale-lock audit first.
+# virtualenv goes through devops-nix's stale-lock audit first.
 
 {
   pkgs,
@@ -64,7 +64,7 @@
   # and ODOO_NIX_WATCH_EXCLUDE_IF_COVERED), grafted into the DEV and TEST
   # virtualenvs only, never odooPythonEnv. Inert with neither set. null = none.
   devwatch ? null,
-  # inputs.python-devops-nix.lib.python: the shared package fixes
+  # inputs.devops-nix.lib.python: the shared package fixes
   # (overrides), the stale-lock audit (lockAudit) and withGrafts.
   pythonLib,
   # lib/node.nix's builds, { <key> = built tree; }: a whool-packaged addon in
@@ -215,7 +215,7 @@ let
   # add the libs' headers (their `.dev` output) + pkg-config to that package's
   # build, and the libs to its buildInputs. Lets a C-extension dep (e.g. pycups
   # -> cups, python-snappy -> snappy) build without a bespoke override. pycups needs no entry: it is one of
-  # python-devops-nix's shared fixes.
+  # devops-nix's shared fixes.
   pythonLibsOverlay =
     final: prev:
     builtins.mapAttrs (
@@ -298,7 +298,7 @@ let
           overlay
           # On a Mac, a package whose only macOS wheels need a newer macOS
           # than nixpkgs' SDK, from one of those wheels rather than its sdist
-          # (python-devops-nix's lib.python.newerMacosWheels;
+          # (devops-nix's lib.python.newerMacosWheels;
           # docs/development/locks.md). Before the package fixes, which then
           # apply to the wheel.
           (pythonLib.newerMacosWheels {
@@ -308,7 +308,7 @@ let
           })
           # The package fixes both products share (psycopg2, python-ldap,
           # lxml, pycups, python-magic, pyvips, cairocffi), right after
-          # uv2nix's overlay; odoo-nix's own go on top (python-devops-nix
+          # uv2nix's overlay; odoo-nix's own go on top (devops-nix
           # docs/conventions.md, Package fixes).
           (pythonLib.overrides { inherit pkgs; })
           odooBackendOverlay
@@ -328,7 +328,7 @@ let
   # [project].dependencies, without the re-lock that normally follows) is
   # not an error to uv2nix: it resolves the root's dependencies from the
   # lock, so the environment builds without the new one and Odoo fails later
-  # on a missing module. python-devops-nix's stale-lock audit compares the two
+  # on a missing module. devops-nix's stale-lock audit compares the two
   # first and fails evaluation with a sentence naming the dependency and the
   # fix. Every virtualenv below goes through it. (An OCA addon's own
   # requirements are whool's, computed at build time, so they reach uv only
@@ -378,7 +378,7 @@ let
   # Graft odoo_devguard into a virtualenv's site-packages with a `.pth`
   # bootstrap (zzz-odoo-devguard.pth), so any interpreter started from the
   # environment runs it at startup -- below Odoo, without a server-wide module,
-  # an odoo.conf edit or an install into any database. python-devops-nix's
+  # an odoo.conf edit or an install into any database. devops-nix's
   # lib.python.withGrafts has the why (grafted rather than put on PYTHONPATH).
   #
   # odoo_journald goes the same way into every environment, the production

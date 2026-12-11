@@ -1,6 +1,6 @@
 """odoo-nix's side of the backup store (lib/odoo_nix_cli/backups.py and
 backup_layout.py) without Odoo, click or a network: its layout and names on top
-of python-devops-nix's fetch layer, against a directory laid out like the
+of devops-nix's fetch layer, against a directory laid out like the
 bucket (<root>/<db>/<YYYY_MM_DD_HH_MM_SS>.dump[.zip]). The base tests the layer
 itself (lib.backups.check); this pins what odoo-nix hands it.
 

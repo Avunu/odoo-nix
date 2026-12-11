@@ -14,7 +14,7 @@ name: check
 #   service-<18|19|20>           the NixOS module bringing up the real Odoo (KVM)
 #
 # A failed `flake` uploads the failed derivations and the end of their logs, and `report`
-# comments them, with every job's result, on the pull request (python-devops-nix's
+# comments them, with every job's result, on the pull request (devops-nix's
 # nix-failures and check-report actions). A passing run only edits an earlier comment.
 #
 # OCB is pinned (inputs.ocb-18 / ocb-19 / ocb-20, flake = false). Nothing drifts except when
@@ -104,7 +104,7 @@ jobs:
         run: nix build .#default -L 2>&1 | tee -a "$RUNNER_TEMP/nix.log"
 
       - if: failure()
-        uses: Avunu/python-devops-nix/.github/actions/nix-failures@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+        uses: Avunu/devops-nix/.github/actions/nix-failures@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
         with:
           log: ${{ runner.temp }}/nix.log
           title: flake
@@ -117,13 +117,13 @@ jobs:
           path: ${{ runner.temp }}/failures/flake.md
           if-no-files-found: ignore
 
-  # The three pins of python-devops-nix's standards-core (flake.lock, the standards-core
+  # The three pins of devops-nix's standards-core (flake.lock, the standards-core
   # URL odoo-nix-tools declares, the actions' SHAs) name one commit, and that commit is
-  # on python-devops-nix's main or a v* tag, so `uv tool install` of odoo-nix-tools never
+  # on devops-nix's main or a v* tag, so `uv tool install` of odoo-nix-tools never
   # resolves a commit that only lived on a pull request's branch (core DESIGN.md §10.3).
   # The flake's standards-core-pins check is the offline half; this adds the
   # reachability, which needs the network. Red while the pin is unreleased: today until
-  # python-devops-nix#58 merges and is released as v1.3.0 (`nix run .#bump-base -- v1.3.0`).
+  # devops-nix#58 merges and is released as v1.3.0 (`nix run .#bump-base -- v1.3.0`).
   standards-core-pins:
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","nixos"]') }}
     timeout-minutes: 15
@@ -143,11 +143,11 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          url=https://github.com/Avunu/python-devops-nix
+          url=https://github.com/Avunu/devops-nix
           nix run .#standards-core-pins -- --reachable "$url" | tee "$RUNNER_TEMP/pins.txt"
           rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ] && grep -q 'is on neither' "$RUNNER_TEMP/pins.txt"; then
-            echo "::error::odoo-nix pins a python-devops-nix commit that is on neither its main nor a v* tag. Expected until the pull request carrying it merges and is released (today python-devops-nix#58, v1.3.0); then move every pin with \`nix run .#bump-base -- <tag>\`."
+            echo "::error::odoo-nix pins a devops-nix commit that is on neither its main nor a v* tag. Expected until the pull request carrying it merges and is released (today devops-nix#58, v1.3.0); then move every pin with \`nix run .#bump-base -- <tag>\`."
           fi
           exit "$rc"
 
@@ -164,6 +164,6 @@ jobs:
     permissions:
       pull-requests: write # the comment
     steps:
-      - uses: Avunu/python-devops-nix/.github/actions/check-report@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+      - uses: Avunu/devops-nix/.github/actions/check-report@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
         with:
           needs: ${{ toJSON(needs) }}

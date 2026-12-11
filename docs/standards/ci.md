@@ -87,7 +87,7 @@ The jobs that run the repository's code never get the CI App's key. `odoo-test.y
 | `odoo-release.yml` | `integration-branch`, `release-branch` (required), `runs-on`, `client-id`; secret `APP_PRIVATE_KEY` | the bump and the fast-forward, with the App's token |
 | `odoo-deps.yml` | `shape` (required), `integration-branch`, `runs-on`, `auto-merge`, `auto-merge-policy`, `update-branches`, `merge-method`, `client-id`, `submodule-client-id`; secrets `APP_PRIVATE_KEY`, `SUBMODULE_PRIVATE_KEY` | `relock-plan`/`relock-push` (addons), `automerge`, `update-branches`, `project-update-plan`/`project-update` (projects) |
 
-Where a job needs `odoo-nix` itself, it installs odoo-nix-tools at the odoo-nix revision the checkout's `flake.lock` pins (with `uv tool install`, or, in a job that can hold the CI App's key, hash-locked from that revision's `uv.lock`), through python-devops-nix's composite actions (`standards-install`, then `standards-pr-policy`, `standards-release-ff`, `standards-deps-automerge` or `standards-update-branches`); `standards-install` exports `ODOO_NIX_EXPECT_REV` for the skew check. It reads the revision from `flake.lock`'s `odoo-nix` node, which must be locked from a `github:` URL: with `dev-shell.odoo-nix-url` set to a `git+…` URL, `odoo-pr-policy.yml`, `odoo-release.yml`, `odoo-deps.yml` and `fleet-audit.yml` fail (`odoo-lint.yml` and `odoo-test.yml` still run). Nix runs what needs it: the lint shell, the test gate, `committed`, the relock and `odoo project update`.
+Where a job needs `odoo-nix` itself, it installs odoo-nix-tools at the odoo-nix revision the checkout's `flake.lock` pins (with `uv tool install`, or, in a job that can hold the CI App's key, hash-locked from that revision's `uv.lock`), through devops-nix's composite actions (`standards-install`, then `standards-pr-policy`, `standards-release-ff`, `standards-deps-automerge` or `standards-update-branches`); `standards-install` exports `ODOO_NIX_EXPECT_REV` for the skew check. It reads the revision from `flake.lock`'s `odoo-nix` node, which must be locked from a `github:` URL: with `dev-shell.odoo-nix-url` set to a `git+…` URL, `odoo-pr-policy.yml`, `odoo-release.yml`, `odoo-deps.yml` and `fleet-audit.yml` fail (`odoo-lint.yml` and `odoo-test.yml` still run). Nix runs what needs it: the lint shell, the test gate, `committed`, the relock and `odoo project update`.
 
 ### The CI App
 
@@ -120,7 +120,7 @@ With `dependabot.auto-merge`, `odoo-deps.yml` gives every Dependabot PR a verdic
 | # | Ecosystem | Matches | Verdict |
 | --- | --- | --- | --- |
 | 1 | github-actions | odoo-nix's reusable workflows (`$engine`, `Avunu/odoo-nix/*`) | review, sticky: they move with the locked odoo-nix |
-| 2 | github-actions | `Avunu/python-devops-nix`, `Avunu/python-devops-nix/*` | review, sticky |
+| 2 | github-actions | `Avunu/devops-nix`, `Avunu/devops-nix/*` | review, sticky |
 | 3, 4 | github-actions | grouped, or a single named action | auto |
 | 5 | nix | `odoo-nix`, `standards-profile` | close: they move with `odoo-nix repo rollout` |
 | 6 | nix | any other input (nixpkgs, `ocb`, an `oca-*` source) | relock: `nix run .#relock` on the PR first (addons mode) |

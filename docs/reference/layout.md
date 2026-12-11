@@ -13,15 +13,15 @@ flake.nix                    # inputs; flakeModules, nixosModules, lib, packages
 modules/
   flake-module.nix           # imports devenv's flake module, secrets.nix, devenv.nix, containers.nix
   devenv.nix                 # the perSystem.odoo-nix options and the dev shell
-  containers.nix             # the OCI image, its shared parts from python-devops-nix's lib.containers
+  containers.nix             # the OCI image, its shared parts from devops-nix's lib.containers
   nixos.nix                  # services.odoo-nix
-  secrets.nix                # odoo-nix.secrets: python-devops-nix's lib.secrets.mkModule
+  secrets.nix                # odoo-nix.secrets: devops-nix's lib.secrets.mkModule
 lib/
   addons.nix                 # addons_path synthesis
   odoo-ini.nix               # odoo.conf's INI dialect, for the dev shell and the NixOS module
   python.nix                 # the uv2nix Python environments
   odoo.nix                   # builtOdoo, the assembled tree, with the addons' JavaScript builds laid over it
-  node.nix                   # the addons' JavaScript: python-devops-nix's lib.node, odoo-nix-node
+  node.nix                   # the addons' JavaScript: devops-nix's lib.node, odoo-nix-node
   raw-odoo.nix               # runs a tree's odoo-bin, or `python -m odoo` without one
   cli.nix                    # wraps builtOdoo, or the live checkout, in the odoo command
   cli-package.nix            # the odoo_nix_cli package
@@ -38,7 +38,7 @@ lib/
   init.nix                   # packages the scaffolder
   oca_sources.py             # the managed blocks of pyproject.toml
   odoo-presets.json          # series → Python, Node.js and branch
-  devguard/odoo_devguard/    # the Odoo guards over python-devops-nix's core; dev environments only
+  devguard/odoo_devguard/    # the Odoo guards over devops-nix's core; dev environments only
   devguard.nix               # builds it with a project's settings baked in
   journald/odoo_journald/    # journald-native log lines for Odoo
   journald.nix               # grafts it into every environment
@@ -92,9 +92,9 @@ nix build -L .#checks.x86_64-linux.<NAME>        # one check
 | `secrets-*`, `restore-*`, `settings-*`, `rename-*`, `identity-*`, `ports-*`, `mailpit-*`, `watch-*`, `ci-mode`, `tree`, `python-default-*`, `container-name*` | The flake-parts module's options, evaluated. |
 | `service-*`, `nginx`, `service-<18\|19\|20>` | `services.odoo-nix`, evaluated, and in NixOS VMs (KVM) with a stub and with the real Odoo: migrations on deploy, rollback leaving Odoo down, nginx, X-Sendfile, the journal, hardening. |
 | `nix-lint`, `shared-config`, `workflows` | `nixfmt-rs`, statix and deadnix; the shared editor and lint configuration; actionlint and zizmor, over `.github` and over the standards fixtures' synced callers, checked against the reusable `odoo-*.yml` workflows. |
-| `standards-unit`, `standards-version`, `standards-conformance`, `standards-core-pins`, `bump-base` | odoo-nix-tools' suites on python3 and python311; one version in `version.txt`, its `pyproject.toml` and `__version__`; the package against standards-core's contract; the three pins of python-devops-nix (`flake.lock`, the `standards-core` URL, `.github/**`) naming one commit; `nix run .#bump-base`'s rewrite of those pins, offline, with a made-up commit. |
+| `standards-unit`, `standards-version`, `standards-conformance`, `standards-core-pins`, `bump-base` | odoo-nix-tools' suites on python3 and python311; one version in `version.txt`, its `pyproject.toml` and `__version__`; the package against standards-core's contract; the three pins of devops-nix (`flake.lock`, the `standards-core` URL, `.github/**`) naming one commit; `nix run .#bump-base`'s rewrite of those pins, offline, with a made-up commit. |
 | `standards-fixtures-{project,addons}`, `standards-prek-{project,addons}`, `standards-prettier-stable`, `standards-shell-eval-*`, `templates-nix-lint` | The standards fixtures synced offline under every profile; their managed files under their own locked hooks and prettier; the standards' dev-shell additions, opted in and not; odoo-init's flake templates under the Nix linters. |
-| `ci-pins`, `dependabot`, `check-names`, `env-vars`, `command-flags`, `option-paths`, `config-blocks` | python-devops-nix's conformance checks (its `lib.checks.conventions`, docs/conventions.md, Tests): pinned actions, the Dependabot shape, check names, `ODOO_NIX_*` variables, the shared flags of `odoo db restore` and `odoo-init`, the options the conventions name and the `settings` blocks. The last two read the modules' options, on Linux. |
+| `ci-pins`, `dependabot`, `check-names`, `env-vars`, `command-flags`, `option-paths`, `config-blocks` | devops-nix's conformance checks (its `lib.checks.conventions`, docs/conventions.md, Tests): pinned actions, the Dependabot shape, check names, `ODOO_NIX_*` variables, the shared flags of `odoo db restore` and `odoo-init`, the options the conventions name and the `settings` blocks. The last two read the modules' options, on Linux. |
 
 Everything that runs Odoo or a VM is Linux-only. `nix develop` gives a shell for working on odoo-nix itself, with `uv`, `nixfmt-rs` and `odoo-nix-relock-fixtures`; `nix fmt` formats the Nix files.
 
@@ -104,7 +104,7 @@ The fixtures are the smallest project-shaped workspace: a hand-written `pyprojec
 
 ## What CI runs
 
-The `check` workflow runs three jobs on every pull request and every push to `main`. `lint` runs every hook in `.pre-commit-config.yaml` over the whole tree with [prek](https://prek.j178.dev), with no Nix involved: the same command a developer's commit runs, so a hook that would rewrite a file fails the job. `flake` runs `nix flake check -L` and builds the scaffolder (`nix build .#default`). `standards-core-pins` checks that the python-devops-nix commit odoo-nix pins is on its `main` or a `v*` tag (the network half of the flake check of that name); it stays red until the pinned core commit is there. When any of the three fails, `report` comments every job's result on the pull request, with each failed check and the end of its build log, and edits that comment once the checks pass. `autofix` runs `nix fmt` and the hooks over a pull request's branch and pushes what they rewrite as a `style:` commit, then dispatches `check` and `pr-policy` on it, because a push made with the workflow's token starts no workflow: pull before you push again. A fork's branch is not the workflow's to push to, so there the `lint` log has the diff. `pr-policy` (`odoo-nix policy --pr --major-free`) checks that the title and every commit are [conventional commits](https://www.conventionalcommits.org/) under `committed.toml`'s types and scopes, and refuses `!` and `BREAKING CHANGE`: a major release is a deliberate `Release-As: <N>.0.0` footer. Dependabot's pull requests skip only the 100-character subject limit. `release` runs release-please, re-renders the standards fixtures on the release pull request, and fast-forwards the `release` branch. Dependabot's pull requests merge automatically once the required checks pass, except action updates and the OCB pins, which a person reviews.
+The `check` workflow runs three jobs on every pull request and every push to `main`. `lint` runs every hook in `.pre-commit-config.yaml` over the whole tree with [prek](https://prek.j178.dev), with no Nix involved: the same command a developer's commit runs, so a hook that would rewrite a file fails the job. `flake` runs `nix flake check -L` and builds the scaffolder (`nix build .#default`). `standards-core-pins` checks that the devops-nix commit odoo-nix pins is on its `main` or a `v*` tag (the network half of the flake check of that name); it stays red until the pinned core commit is there. When any of the three fails, `report` comments every job's result on the pull request, with each failed check and the end of its build log, and edits that comment once the checks pass. `autofix` runs `nix fmt` and the hooks over a pull request's branch and pushes what they rewrite as a `style:` commit, then dispatches `check` and `pr-policy` on it, because a push made with the workflow's token starts no workflow: pull before you push again. A fork's branch is not the workflow's to push to, so there the `lint` log has the diff. `pr-policy` (`odoo-nix policy --pr --major-free`) checks that the title and every commit are [conventional commits](https://www.conventionalcommits.org/) under `committed.toml`'s types and scopes, and refuses `!` and `BREAKING CHANGE`: a major release is a deliberate `Release-As: <N>.0.0` footer. Dependabot's pull requests skip only the 100-character subject limit. `release` runs release-please, re-renders the standards fixtures on the release pull request, and fast-forwards the `release` branch. Dependabot's pull requests merge automatically once the required checks pass, except action updates and the OCB pins, which a person reviews.
 
 ## Re-locking
 
@@ -124,11 +124,11 @@ nix run .#relock-odoo-ls
 git add lib/odoo-ls-Cargo.lock
 ```
 
-The standards fixtures' tool locks (`tests/fixtures/standards-locks/`) and the fixture data odoo-nix-tools ships are refreshed together, and every python-devops-nix pin moves at once:
+The standards fixtures' tool locks (`tests/fixtures/standards-locks/`) and the fixture data odoo-nix-tools ships are refreshed together, and every devops-nix pin moves at once:
 
 ```bash
 nix run .#relock-standards-fixtures
-nix run .#bump-base -- v1.3.0      # a tag, a branch or a commit of Avunu/python-devops-nix
+nix run .#bump-base -- v1.3.0      # a tag, a branch or a commit of Avunu/devops-nix
 ```
 
 ## The OCA catalog

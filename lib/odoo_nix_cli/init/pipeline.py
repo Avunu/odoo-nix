@@ -52,7 +52,7 @@ def present(path: str) -> bool:
 
 def add_submodule(st: Run, url: str, path: str, *, treeless: bool = False) -> int:
     """A partial clone of the series' branch, as shell entry makes them
-    (odoo-nix-sources, python-devops-nix's lib.sources): every commit and
+    (odoo-nix-sources, devops-nix's lib.sources): every commit and
     folder, the files of the checkout; OCB with its commits alone, its folder
     history being enormous. Then registered as a submodule. The clone's status:
     3 for a remote with no such branch, which the tool has already said."""

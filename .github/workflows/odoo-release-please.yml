@@ -99,10 +99,10 @@ jobs:
       # This job holds the CI App's key, so nothing it installs is resolved at run time:
       # odoo-nix-tools from Avunu/odoo-nix alone, at the full revision the series branch's
       # flake.lock pins, every dependency from that revision's py/odoo_nix_tools/uv.lock by hash
-      # and as a wheel, standards-core from Avunu/python-devops-nix at the revision that lock
+      # and as a wheel, standards-core from Avunu/devops-nix at the revision that lock
       # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
       # App's token is minted.
-      - uses: Avunu/python-devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+      - uses: Avunu/devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -112,7 +112,7 @@ jobs:
           hardened: "true"
           source: Avunu/odoo-nix
           project: py/odoo_nix_tools
-          git-sources: Avunu/python-devops-nix
+          git-sources: Avunu/devops-nix
 
       - name: The series branch is the checkout's series
         env:
@@ -202,10 +202,10 @@ jobs:
       # This job holds the CI App's key, so nothing it installs is resolved at run time:
       # odoo-nix-tools from Avunu/odoo-nix alone, at the full revision the release PR branch's
       # flake.lock pins, every dependency from that revision's py/odoo_nix_tools/uv.lock by hash
-      # and as a wheel, standards-core from Avunu/python-devops-nix at the revision that lock
+      # and as a wheel, standards-core from Avunu/devops-nix at the revision that lock
       # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
       # App's token is minted.
-      - uses: Avunu/python-devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+      - uses: Avunu/devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -215,7 +215,7 @@ jobs:
           hardened: "true"
           source: Avunu/odoo-nix
           project: py/odoo_nix_tools
-          git-sources: Avunu/python-devops-nix
+          git-sources: Avunu/devops-nix
 
       - id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0

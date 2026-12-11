@@ -47,7 +47,7 @@ Or permanently, with `devguard.egress.allowHosts`: hostnames (`*.example.com` fo
 
 Settings are baked into the environment from Nix and read at run time. `ODOO_DEVGUARD_<GUARD>_<KEY>` variables win; below them, a runtime file (`$ODOO_DEVGUARD_RUNTIME`, else `$DEVENV_RUNTIME/devguard-runtime.json`, JSON in the baked shape) changes a setting for a running shell without a rebuild.
 
-The guard core is shared with frappe-nix (python-devops-nix's `lib.devguard`); odoo-nix supplies the Odoo-facing guards.
+The guard core is shared with frappe-nix (devops-nix's `lib.devguard`); odoo-nix supplies the Odoo-facing guards.
 
 ## Mail
 
