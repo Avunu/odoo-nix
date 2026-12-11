@@ -988,7 +988,9 @@ assert (
 assert anc < token_at(prod), "the ancestor check before the token"
 assert anc < index(prod, lambda s: s.get("name") == "Make the production commit")
 checkout = index(prod, lambda s: uses(s) == "actions/checkout")
-assert prod[checkout]["with"]["fetch-depth"] == 0, prod[checkout]  # origin/<integration>
+assert prod[checkout]["with"]["fetch-depth"] == 0, prod[
+    checkout
+]  # origin/<integration>
 vers = rprod["versions"]["steps"]
 add = index(vers, lambda s: "git add" in s.get("run", ""))
 assert "git add -A --" in vers[add]["run"], vers[add]
