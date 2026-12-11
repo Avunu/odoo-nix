@@ -3,7 +3,7 @@ title: Profiles
 description: The built-in profiles minimal and recommended@2.3, an organisation's own profile, the in-repo profile, and the order in which the layers and your table merge.
 order: 1
 tags: [standards, profiles, configuration]
-updated: 2026-11-07
+updated: 2026-12-11
 ---
 
 A profile is a TOML file that turns [modules](modules.md) on and off and sets their keys. Your `[tool.odoo-nix]` table names one with `profile`, and anything else in the table overrides it.
@@ -48,6 +48,8 @@ enable = true
 enable = true
 branching = "develop+series"
 ```
+
+A profile shared by addon repositories and projects sets `releases` for the addon repositories. A project's own `[tool.odoo-nix.releases]` table overrides `branching` (`"production"`, [Production releases](production-releases.md)): under `series` or `develop+series` a project renders no release flow, so a project that sets nothing is not released.
 
 Avunu's own profile is public at [Avunu/odoo-standards-profile](https://github.com/Avunu/odoo-standards-profile), with the repositories it covers listed in its `fleet.json`.
 

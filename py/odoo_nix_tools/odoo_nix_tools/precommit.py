@@ -48,6 +48,7 @@ MODULES = (
     "hygiene",
     "commits",
     "packaging",
+    "releases",
 )
 EXCLUDE_REGION = "exclude"
 HOOKS_REGION = "hooks"
@@ -268,7 +269,41 @@ def hooks(
     facts: Mapping[str, Any],
 ) -> list[Hook]:
     """The managed hooks, OCA's first (in OCA's order), then odoo-nix's."""
-    return _oca(data, modules, cfg, facts) + _own(modules, facts)
+    return (
+        _oca(data, modules, cfg, facts)
+        + _own(modules, facts)
+        + _release(modules, cfg, facts)
+    )
+
+
+def _release(
+    modules: Mapping[str, Any], cfg: Mapping[str, Any], facts: Mapping[str, Any]
+) -> list[Hook]:
+    """``release-production`` under ``releases.branching = "production"``: the project's
+    release settings, module list, manifests and migration folders fit the release flow
+    (``odoo-nix release production check``). The one hook that runs ``odoo-nix`` itself,
+    from the dev shell that locks it."""
+    if not _on(modules, "releases"):
+        return []
+    if facts.get("shape") != "project":
+        return []
+    if _param(cfg, "releases", "branching", "") != "production":
+        return []
+    root = re.escape(str(facts.get("addons_root") or "custom"))
+    return [
+        Hook(
+            "release-production",
+            "release-production",
+            "odoo-nix release production check",
+            "system",
+            "releases",
+            files=(
+                rf"^(pyproject\.toml|modules\.txt|{root}/[^/]+/"
+                r"(__manifest__\.py|migrations/.*))$"
+            ),
+            pass_filenames=False,
+        )
+    ]
 
 
 # --- YAML ------------------------------------------------------------------------------

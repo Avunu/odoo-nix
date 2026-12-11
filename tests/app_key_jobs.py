@@ -41,6 +41,11 @@ runs its CLI, for the key jobs' patch checks.
   cases, and the jq `moved` program against standards_core's input_node.
 - package (the addon's build) runs on ubuntu-latest with no cache; repackage runs on
   ubuntu-latest; upload checks the dispatch's repackage tag before it mints the token.
+- odoo-release-production.yml: release-please (no checkout), versions and production hold
+  the key on ubuntu-latest; versions and production install odoo-nix-tools hardened
+  before the token. overlay, which runs the front end's build, holds no key. production
+  refuses a tag that is not on the integration branch before it mints the token, and
+  versions commits only the paths the tool edited.
 - Dependabot holds the github-actions and uv (py/odoo_nix_tools) bumps for review.
 """
 
@@ -67,12 +72,14 @@ CACHES = ("actions/cache", "magic-nix-cache-action", "cache-nix-action")
 HARDENED = {
     "odoo-release.yml": {"release"},
     "odoo-release-please.yml": {"release-please", "sync", "upload"},
+    "odoo-release-production.yml": {"release-please", "versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
 }
 # The jobs that install odoo-nix-tools (upload runs gh alone).
 INSTALLERS = {
     "odoo-release.yml": {"release"},
     "odoo-release-please.yml": {"release-please", "sync"},
+    "odoo-release-production.yml": {"versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
 }
 # Run the repository's code; fetch private submodules with the read-only App only.
@@ -962,6 +969,37 @@ assert up[only]["env"] == {
 }, up[only]
 assert '[ "$TAG" != "$REPACKAGE" ]' in up[only]["run"], up[only]
 assert only < token_at(up), "the tag check before the token"
+
+# 6b. The production flow: production is written only from a tag on the integration
+# branch (a dispatch's included), checked before the token; the versions commit adds the
+# paths the tool edits, never everything in the workspace; overlay holds no secret, no
+# token and no cache.
+rprod = load("odoo-release-production.yml")["jobs"]
+prod = rprod["production"]["steps"]
+anc = index(prod, lambda s: s.get("name") == "The tag is on the integration branch")
+assert prod[anc]["env"] == {
+    "TAG": "${{ needs.target.outputs.tag }}",
+    "INTEGRATION": "${{ inputs.integration-branch }}",
+}, prod[anc]
+assert (
+    'git merge-base --is-ancestor "refs/tags/$TAG" "refs/remotes/origin/$INTEGRATION"'
+    in prod[anc]["run"]
+), prod[anc]
+assert anc < token_at(prod), "the ancestor check before the token"
+assert anc < index(prod, lambda s: s.get("name") == "Make the production commit")
+checkout = index(prod, lambda s: uses(s) == "actions/checkout")
+assert prod[checkout]["with"]["fetch-depth"] == 0, prod[
+    checkout
+]  # origin/<integration>
+vers = rprod["versions"]["steps"]
+add = index(vers, lambda s: "git add" in s.get("run", ""))
+assert "git add -A --" in vers[add]["run"], vers[add]
+assert "git add -A\n" not in vers[add]["run"], vers[add]
+assert rprod["overlay"]["permissions"] == {"contents": "read"}, rprod["overlay"]
+assert "secrets." not in json.dumps(rprod["overlay"]), "overlay holds a secret"
+for s in rprod["overlay"]["steps"]:
+    assert not any(c in uses(s) for c in CACHES), ("overlay", uses(s))
+    assert "create-github-app-token" not in uses(s), "overlay mints a token"
 
 # 7. Dependabot: what the key jobs run is reviewed by a person, never auto-merged.
 dependabot = yaml.safe_load((GITHUB / "dependabot.yml").read_text())

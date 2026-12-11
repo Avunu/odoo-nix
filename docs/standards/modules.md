@@ -3,7 +3,7 @@ title: Modules
 description: Every module of odoo-nix's standards, the keys each takes in [tool.odoo-nix] or a profile, their defaults, and the rules between modules.
 order: 2
 tags: [standards, modules, configuration, reference]
-updated: 2026-11-17
+updated: 2026-12-11
 ---
 
 A module is one switch, `<module>.enable`, and the keys that tune it. Set them in a profile or in your table, as a subtable or as dotted keys:
@@ -51,7 +51,7 @@ These belong to the repository's table alone; a profile that sets one is refused
 | `nix-lint` | on | nixfmt, statix and deadnix, when it has Nix files | — |
 | `hygiene` | on | OCA's pre-commit-hooks checks, check-json and check-yaml, the forbidden-file rules, `.git-blame-ignore-revs` | `forbid-contributing` (`true`: keep OCA's rule against a `CONTRIBUTING.md`) |
 | `commits` | off | `committed.toml` and the pull-request policy | `convention` (`"conventional"` or `"odoo"`), `scopes` (`"addons"`: the addon names, or `"any"`), `extra-scopes` (`[]`), `extra-types` (`[]`), `allow-stacked` (`true`), `pr-allowed-bases` (`[]`), `subject-length` (`100`) |
-| `releases` | off | the post-merge bump of each addon's version and the series branch's fast-forward. Addon repositories only. Needs `commits` and `ci` | `branching` (`"develop+series"` or `"trunk"`), `version-scheme` (`"odoo-series"` or `"semver"`), `tag-prefix` (`"v"` or `""`; the prefix of release tags, which means nothing under `odoo-series`: that flow makes no tags), `tool` (standards-core's key: `"none"` turns the module off like `enable = false`; odoo-nix reads no other value) |
+| `releases` | off | an addon repository's releases (`series`: release-please tags and zips; `develop+series`: the post-merge bump of each addon's version and the series branch's fast-forward) or a project's (`production`: release-please releases `main` and writes each release to a `production` branch, [Production releases](production-releases.md)). Needs `commits` and `ci` | `branching` (`"series"`, `"develop+series"` or `"trunk"` for an addon repository; `"production"` for a project), `version-scheme` (`"odoo-series"` or `"semver"`), `build` (addon = front-end directory, built into the release's zip and wheel, or into `production`), `leave-out` (`[]`: a project's addons that stay on `main`, under `production`), `tag-prefix` (`"v"` or `""`; the prefix of release tags, which means nothing under `odoo-series`: that flow makes no tags), `tool` (standards-core's key: `"none"` turns the module off like `enable = false`; odoo-nix reads no other value) |
 | `packaging` | off | a whool `pyproject.toml` per addon (the `whool-init` hook). Addon repositories only | — |
 | `dependabot` | on | `.github/dependabot.yml`, GitHub Actions and the Nix inputs, one entry per target branch | `schedule` (`"weekly"`), `cooldown-days` (`7`), `target-branches` (`[]`: the integration branch), `auto-merge` (`true`), `auto-merge-policy` (`"decision-table"` or `"all"`), `update-branches` (`false`) |
 | `ci` | on | the CI callers ([CI](ci.md)) | `runs-on` (`["ubuntu-latest"]`), `test-timeout-minutes` (`60`), `project-update` (`"0 6 * * 1"`, a project's scheduled `odoo project update`; `""` for none), `github-app` (`{ app-id = "", private-key = "" }`: the names of the Actions variable and secret, never their values), `submodule-app` (`{ app-id = "", private-key = "" }`: the same for an App with Contents read only, which the jobs that run the repository's code fetch private submodules with), `schedules` (`{}`: a cron per workflow, `ci` for one) |
@@ -67,7 +67,7 @@ Some modules only mean something in one shape. With the module on in the other, 
 
 | Module | project | addons |
 | --- | --- | --- |
-| `releases` | notice: a project has no series branch | the develop+series flow |
+| `releases` | `branching = "production"`: the production flow ([Production releases](production-releases.md)); any other branching: notice, a project has no series branch | the series or develop+series flow |
 | `packaging` | notice | one whool `pyproject.toml` per addon |
 | `check submodules` (lint gate) | every `.gitmodules` entry on `branch = <series>` | n/a |
 

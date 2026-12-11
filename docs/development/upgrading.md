@@ -44,7 +44,7 @@ odoo-nix 3.0.0 changes the reusable CI workflows only: no dev shell, `services.o
 
 1. **The org profile's range.** `requires-odoo-nix` must admit 3 before a checkout that uses the profile updates its lock, or every odoo-nix command there is exit 3. Widen the upper bound in a release of the profile (Avunu's: `">=2.8,<4"`).
 2. **Private submodules.** `odoo-test.yml` no longer takes `APP_PRIVATE_KEY`. A repository whose submodules include private ones sets `ci.submodule-app` to an App with Contents read and no other permission (see [Modules](../standards/modules.md)); without it, `GITHUB_TOKEN` fetches public submodules only, and a private one fails, naming `ci.submodule-app`.
-3. **GitHub-hosted runners.** `odoo-release.yml` and `odoo-deps.yml` ignore `ci.runs-on`, and the key-holding jobs of `odoo-release-please.yml` run on `ubuntu-latest` whatever it says. The repository's owner must allow GitHub-hosted runners (and, for a private repository, have Actions minutes for them).
+3. **GitHub-hosted runners.** `odoo-release.yml` and `odoo-deps.yml` ignore `ci.runs-on`, and the key-holding jobs of `odoo-release-please.yml` and `odoo-release-production.yml` run on `ubuntu-latest` whatever it says. The repository's owner must allow GitHub-hosted runners (and, for a private repository, have Actions minutes for them).
 
 Then update the lock as in [Upgrade a project](#upgrade-a-project): `nix flake update odoo-nix`, `nix run --no-pure-eval .#odoo-init -- --sync`, and a pull request.
 
