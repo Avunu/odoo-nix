@@ -4,7 +4,7 @@ description: odoo-nix's standards tools (odoo-nix-tools). One table in your conf
 nav_title: Standards
 order: 7
 tags: [standards, odoo-nix-tools, profiles, sync]
-updated: 2026-11-04
+updated: 2026-12-11
 ---
 
 odoo-nix ships a second command beside `odoo`: **`odoo-nix`**, from the **odoo-nix-tools** package. It keeps the repository's own files in line with a **profile**: OCA's per-series lint and format rules with tools locked by Nix, the test gate with coverage, the editor settings, Dependabot and the CI callers. You opt in once, with one table, and from then on `odoo-nix sync --check` tells you when anything has drifted.
@@ -88,4 +88,5 @@ Every `odoo-nix` command, and `odoo-init --sync` and `--check`, exits with the t
 - [Managed files](managed-files.md): what each module writes, how it merges with yours, and where OCA's rules are changed.
 - [CI](ci.md): the gates, the callers and the reusable workflows.
 - [Versioning](versioning.md): odoo-nix's releases, profile snapshots, version skew and the addons' `<series>.x.y.z`.
+- [Production releases](production-releases.md): a project's release-please releases and its `production` branch, with the addons' versions and migration folders.
 - [Fleet](fleet.md): `fleet.json`, `repo apply`, the scorecard and `fleet-audit.yml`.

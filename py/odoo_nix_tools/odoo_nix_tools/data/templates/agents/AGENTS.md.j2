@@ -23,7 +23,14 @@ them while you work, not after CI fails.
    `type(scope): subject`. Allowed types and scopes are in `committed.toml`; a scope is
    an addon's folder name. The commit hook checks them; never skip it with
    `--no-verify`.
-{% if release_please %}
+{% if release_please and release_please.production %}
+6. **Do not change versions, changelogs or migration folder names by hand.**
+   release-please owns `version.txt`, `CHANGELOG.md` and
+   `.release-please-manifest.json`, and its release pull request sets the version in
+   each `__manifest__.py`. Put new migration scripts in `migrations/next/`: the release
+   pull request renames it to the release's version. pr-policy refuses a new script in
+   a folder that is already named for a version.
+{% elif release_please %}
 6. **Do not change versions or changelogs by hand.** release-please owns
    `.release-please-manifest.json`, `CHANGELOG.md` and the version in each
    `__manifest__.py`; its release pull request moves them.

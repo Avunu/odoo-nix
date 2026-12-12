@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -130,6 +131,47 @@ def manifest(addons: Iterable[Mapping[str, Any]], series: str) -> dict[str, str]
         str(a["path"]): short(str(a.get("version") or ""), series)
         for a in _installable(addons)
     }
+
+
+# --- production: one release unit, the whole project ---------------------------------
+
+# release-please's file for the project's version under ``simple``.
+VERSION_FILE = "version.txt"
+# The release PR's title keeps the scope `release`, which the commit rules allow.
+PRODUCTION_TITLE_PATTERN = "chore(release): release ${version}"
+_XYZ = re.compile(r"\d+\.\d+\.\d+")
+
+
+def production_config(leave_out_paths: Iterable[str]) -> dict[str, Any]:
+    """``release-please-config.json`` of a project under ``branching = "production"``:
+    one ``simple`` package, ``.``, tagged ``vX.Y.Z``. The left-out addons' paths are
+    ``exclude-paths``: a commit that touches only them makes no release."""
+    return {
+        "$schema": SCHEMA,
+        "release-type": "simple",
+        "include-component-in-tag": False,
+        "include-v-in-tag": True,
+        "bump-minor-pre-major": True,
+        "pull-request-title-pattern": PRODUCTION_TITLE_PATTERN,
+        "changelog-sections": CHANGELOG_SECTIONS,
+        "packages": {
+            ".": {
+                "changelog-path": "CHANGELOG.md",
+                "exclude-paths": sorted(set(leave_out_paths)),
+            }
+        },
+    }
+
+
+def production_manifest(root: Path | None) -> dict[str, str]:
+    """``.release-please-manifest.json``: ``version.txt``'s version (``0.0.0`` before
+    the first release), so the file agrees with release-please's own rewrite of both."""
+    version = "0.0.0"
+    if root is not None and (root / VERSION_FILE).is_file():
+        version = (root / VERSION_FILE).read_text().strip()
+    if not _XYZ.fullmatch(version):
+        raise ConfigError(f"{VERSION_FILE}: {version!r} is not x.y.z")
+    return {".": version}
 
 
 # --- sync: release-please's versions into the manifests ------------------------------

@@ -248,25 +248,39 @@ def template_globals(
         "scopes": scopes(cfg, facts),
         "ide": ide_data(),
         "ide_specs": ide_specs(Path(checkout.root)),
-        "release_please": release_please(cfg, modules, facts),
+        "release_please": release_please(cfg, modules, facts, Path(checkout.root)),
     }
 
 
 def release_please(
-    cfg: Mapping[str, Any], modules: Mapping[str, Any], facts: Mapping[str, Any]
+    cfg: Mapping[str, Any],
+    modules: Mapping[str, Any],
+    facts: Mapping[str, Any],
+    root: Path | None = None,
 ) -> dict[str, Any] | None:
     """release-please's config and manifest under the series branching (an addon
-    repository with releases on), else None."""
+    repository with releases on) or the production one (a project: one package, the
+    version from ``root``'s ``version.txt``), else None."""
     from odoo_nix_tools import release, releaseplease
 
-    if not (
-        modules.get("releases")
-        and facts.get("shape") == "addons"
-        and (cfg.get("releases") or {}).get("branching") == release.SERIES
-    ):
+    branching = (cfg.get("releases") or {}).get("branching")
+    if not (modules.get("releases") and facts.get("shape") in ("addons", "project")):
+        return None
+    if facts["shape"] == "project":
+        if branching != release.PRODUCTION:
+            return None
+        return {
+            "production": True,
+            "config": releaseplease.production_config(
+                release.leave_out_paths(cfg, facts)
+            ),
+            "manifest": releaseplease.production_manifest(root),
+        }
+    if branching != release.SERIES:
         return None
     addons = facts.get("addons", [])
     return {
+        "production": False,
         "config": releaseplease.config(addons, facts["series"]),
         "manifest": releaseplease.manifest(addons, facts["series"]),
     }

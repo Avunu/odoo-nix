@@ -496,6 +496,59 @@ class Doctor(RepoCase):
         self.assertEqual(rows, {})
         self.assertEqual(notices, [])
 
+    def test_a_production_project_needs_the_app_and_its_bypass(self) -> None:
+        self.gh.routes.update(
+            {
+                ("GET", f"repos/{PROJECT}/actions/variables/EXAMPLE_CI_APP_ID"): {
+                    "name": "EXAMPLE_CI_APP_ID"
+                },
+                ("GET", f"repos/{PROJECT}/actions/organization-secrets"): {
+                    "secrets": [{"name": "EXAMPLE_CI_PRIVATE_KEY"}]
+                },
+            }
+        )
+        self.clone_of(
+            "standards-project",
+            PROJECT,
+            {
+                "pyproject.toml": (
+                    'profile = "./.standards-profile"\n=>'
+                    'profile = "./.standards-profile"\n\n'
+                    '[tool.odoo-nix.releases]\nbranching = "production"\n'
+                )
+            },
+        )
+        code, rows, _ = self.rows(PRODUCT, PROJECT)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            rows["Actions variable EXAMPLE_CI_APP_ID (the CI App's client ID)"], "ok"
+        )
+        self.assertEqual(
+            rows["repo-policy.release-bypass is the CI App (integration:123)"], "ok"
+        )
+
+    def test_a_production_project_without_the_bypass(self) -> None:
+        self.clone_of(
+            "standards-project",
+            PROJECT,
+            {
+                "pyproject.toml": (
+                    'profile = "./.standards-profile"\n=>'
+                    'profile = "./.standards-profile"\n\n'
+                    '[tool.odoo-nix.releases]\nbranching = "production"\n\n'
+                    '[tool.odoo-nix.repo-policy]\nrelease-bypass = "github-actions"\n'
+                )
+            },
+        )
+        _, rows, _ = self.rows(PRODUCT, PROJECT)
+        [(setting, status)] = [
+            (s, v)
+            for s, v in rows.items()
+            if s.startswith("repo-policy.release-bypass")
+        ]
+        self.assertEqual(status, "missing")
+        self.assertIn("only the CI App write it", setting)
+
     def test_a_project_without_an_app_gets_ci_by_dispatch(self) -> None:
         self.clone_of(
             "standards-project",

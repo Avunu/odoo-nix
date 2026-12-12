@@ -3,7 +3,7 @@ title: Fleet
 description: An organisation's fleet.json, and the repo commands over it, apply, audit, doctor, rollout and targets, with odoo-nix's scorecard rows and the scheduled fleet-audit.yml.
 order: 6
 tags: [standards, fleet, repo-policy, audit, github]
-updated: 2026-11-04
+updated: 2026-12-11
 ---
 
 An organisation keeps the list of its repositories in its profile repository, as `fleet.json`. The `odoo-nix repo …` commands take that list (`--all --fleet fleet.json`) or one or more `<owner>/<repo>`.
@@ -40,7 +40,7 @@ Sets a repository's settings, labels and rulesets from the rendered `repo-policy
 - **`--phase provisional`** works on a repository that has not opted in: the integration ruleset, from the fleet entry's shape and integration branch and the fleet's profile, and the default branch moved to the integration branch.
 - **`--phase full`** needs the repository's own table, and adds the rest: the required checks (`ci / lint`, `ci / test`, `ci / pr-policy`, the gates that are on) and, under `develop+series`, the release ruleset.
 
-odoo-nix's rulesets: an addon repository's release ruleset protects its series branch alone (`refs/heads/18.0`, from `.odoo-series`), not every `*.0`, so a maintenance branch such as `17.0` still takes pull requests; its bypass actor is `repo-policy.release-bypass`, which must name the CI App by its numeric id (`"integration:123456"`) for the bump to be pushed. A project has no release branch, so its integration ruleset has no bypass actor at all.
+odoo-nix's rulesets: an addon repository's release ruleset protects its series branch alone (`refs/heads/18.0`, from `.odoo-series`), not every `*.0`, so a maintenance branch such as `17.0` still takes pull requests; its bypass actor is `repo-policy.release-bypass`, which must name the CI App by its numeric id (`"integration:123456"`) for the bump to be pushed. A project has no release branch (so its integration ruleset has no bypass actor at all), unless it releases to `production`: then its `production` branch has a release ruleset ("production (release automation only)"), whose bypass actor is the same CI App.
 
 ## `repo audit`
 

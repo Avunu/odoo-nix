@@ -9,9 +9,15 @@ branch (``integration_branch``, else ``branches[0]``).
 an addon repository under ``develop+series``: the release ruleset protects only the
 series branch ``.odoo-series`` names (``refs/heads/18.0``), not every ``*.0``, so a
 maintenance branch of another series (Dependabot's second target, ``17.0``) still merges
-pull requests. A project needs no override: its release branch is ``""``
-(``release.BRANCHING``), so the core gives its integration ruleset no bypass actor (core
-CR3, DESIGN.md §10).
+pull requests. A project under ``develop+series`` needs no override: its release branch
+is ``""`` (``release.BRANCHING``), so the core gives its integration ruleset no bypass
+actor (core CR3, DESIGN.md §10).
+
+a project under ``production``: no override either. Its release branch is ``production``
+(``release.BRANCHING``), so the core adds its "production (release automation only)"
+ruleset, which the CI App bypasses (``repo-policy.release-bypass``) and nobody else can
+push to; the integration ruleset stays without a bypass actor (the flow is not a
+post-merge bump).
 
 an addon repository under ``series``: one integration ruleset for every series branch
 (``refs/heads/*.0``: they are developed in parallel, each its own integration branch), and
@@ -25,7 +31,8 @@ targets) and A13 (a project's submodules on its series).
 ``doctor_rows``: what the ``develop+series`` release flow needs from the repository: the
 CI App's client-ID variable and private-key secret (``ci.github-app``), and a
 ``repo-policy.release-bypass`` naming that App by its numeric id (the ``series`` flow
-needs the App's variable and secret only); and, for a project
+needs the App's variable and secret only, the ``production`` flow both: the App is the
+only writer of the ``production`` branch); and, for a project
 without an App, how its ``project-update`` pull requests get CI. For every repository with
 ``ci`` on: ``ci.submodule-app`` is not the CI App; and a project whose ``.gitmodules`` names
 a repository of its owner that is not public has a ``ci.submodule-app`` (an App with
@@ -58,6 +65,7 @@ if TYPE_CHECKING:
 # The release flows the App-only rows are about (release.BRANCHING).
 SERIES_FLOW = "develop+series"
 TAGS_FLOW = "series"
+PRODUCTION_FLOW = "production"
 # The integration ruleset of the series branching: every series branch.
 SERIES_RULESET = "series branches (*.0)"
 SERIES_REFS = "refs/heads/*.0"
@@ -95,6 +103,10 @@ def _series_flow(cfg: Mapping[str, Any]) -> bool:
 
 def _tags_flow(cfg: Mapping[str, Any]) -> bool:
     return (cfg.get("releases") or {}).get("branching") == TAGS_FLOW
+
+
+def _production_flow(cfg: Mapping[str, Any]) -> bool:
+    return (cfg.get("releases") or {}).get("branching") == PRODUCTION_FLOW
 
 
 def repo_policy_values(
@@ -282,7 +294,11 @@ def _app_rows(r: str, cfg: Mapping[str, Any], settings: str) -> list[DoctorRow]:
     return rows
 
 
-def _bypass_row(cfg: Mapping[str, Any], settings: str) -> DoctorRow:
+def _bypass_row(
+    cfg: Mapping[str, Any],
+    settings: str,
+    uses: str = "the bump push and the fast-forward use the CI App's token",
+) -> DoctorRow:
     bypass = str((cfg.get("repo-policy") or {}).get("release-bypass") or "")
     variable = ((cfg.get("ci") or {}).get("github-app") or {}).get("app-id", "")
     held = f"vars.{variable}" if variable else "the client-ID variable"
@@ -302,8 +318,7 @@ def _bypass_row(cfg: Mapping[str, Any], settings: str) -> DoctorRow:
     shown = bypass or "unset"
     return DoctorRow(
         "releases",
-        f"repo-policy.release-bypass is integration:<App id>, not {shown}: the bump"
-        " push and the fast-forward use the CI App's token",
+        f"repo-policy.release-bypass is integration:<App id>, not {shown}: {uses}",
         MISSING,
         where,
     )
@@ -430,6 +445,17 @@ def doctor_rows(r: str, rc: RepoConfig) -> tuple[list[DoctorRow], list[str]]:
         # release-please opens its PR with the App's token, so CI runs on it, and
         # pushes the manifest versions to it; nothing bypasses a ruleset.
         rows += _app_rows(r, cfg, settings)
+    elif modules.get("releases") and _production_flow(cfg):
+        # The release PR and the tag are release-please's, with the App's token; the
+        # `production` branch's ruleset admits the App alone, which writes it.
+        rows += _app_rows(r, cfg, settings)
+        rows.append(
+            _bypass_row(
+                cfg,
+                settings,
+                "the production branch's ruleset lets only the CI App write it",
+            )
+        )
     if modules.get("ci"):
         rows += _submodule_rows(r, rc, settings)
     app = (cfg.get("ci") or {}).get("github-app") or {}

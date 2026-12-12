@@ -262,7 +262,7 @@ PRODUCT = Product(
         }
     ),
     version_schemes=MappingProxyType({"odoo-series": release.OdooSeries()}),
-    # "develop+series" first (the default), then "trunk".
+    # "develop+series" first (the default), then "series", "production" and "trunk".
     branching=release.BRANCHING,
     release_tool=release.ManifestTool(),
     first_opt_in=checks.FIRST_OPT_IN,

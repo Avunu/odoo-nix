@@ -1,5 +1,5 @@
 {
-  "$comment": "releases under the series branching (DESIGN.md §2.2, releaseplease.py): release-please's config and manifest, rendered from the addons' manifests. release-please rewrites the manifest in its release PR, and odoo-nix release sync then writes the same versions into the addons, so the two never disagree on a merged commit.",
+  "$comment": "releases under the series branching (DESIGN.md §2.2, releaseplease.py): release-please's config and manifest, rendered from the addons' manifests. release-please rewrites the manifest in its release PR, and odoo-nix release sync then writes the same versions into the addons, so the two never disagree on a merged commit. Under a project's production branching they are one package, `.`, and the manifest holds version.txt's version, which release-please rewrites with it.",
   "entries": [
     {
       "path": "release-please-config.json",

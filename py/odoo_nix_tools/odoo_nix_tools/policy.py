@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from standards_core.common import repo
 from standards_core.common.report import EnvError
 
-from odoo_nix_tools import manifests
+from odoo_nix_tools import addonversions, manifests, releaseplease
 
 if TYPE_CHECKING:
     from standards_core.commands.policy import PrContext
@@ -72,10 +72,13 @@ def _post_merge_bump(pr: PrContext) -> bool:
 
 
 def _release_please_pr(pr: PrContext) -> bool | None:
-    """``None`` outside the ``series`` branching, else whether ``pr`` is release-please's
-    release PR on its series."""
+    """``None`` outside the ``series`` and ``production`` branchings, else whether ``pr``
+    is release-please's release PR (on its series, or on the project's integration
+    branch)."""
     from odoo_nix_tools import release
 
+    if _branching(pr) == release.PRODUCTION:
+        return pr.head_ref == release.rp_branch(pr.rules.integration)
     if _branching(pr) != release.SERIES:
         return None
     series = str(pr.rules.facts.get("series") or pr.rules.cfg.get("series") or "")
@@ -85,8 +88,15 @@ def _release_please_pr(pr: PrContext) -> bool | None:
 def pr_checks(pr: PrContext) -> list[str]:
     """A version moved by hand in a pull request to the integration branch, under a
     ``post-merge-bump`` branching, or outside release-please's release PR under
-    ``series``."""
+    ``series`` and ``production``; under ``production`` also release-please's own files
+    and a migration folder named for a version."""
+    from odoo_nix_tools import release
+
     release_pr = _release_please_pr(pr)
+    if release_pr is not None and _branching(pr) == release.PRODUCTION:
+        if release_pr or pr.base_ref != pr.rules.integration:
+            return []
+        return _hand_moved(pr, _PRODUCTION_WHY) + _production_files(pr)
     if release_pr is not None:
         return [] if release_pr else _hand_moved(pr, _SERIES_WHY)
     if not _post_merge_bump(pr) or pr.base_ref != pr.rules.integration:
@@ -102,6 +112,55 @@ _SERIES_WHY = (
     "under series release-please's release PR moves it, from the conventional commits"
     " that touch the addon (use a `Release-As: x.y.z` footer to choose the version)"
 )
+
+
+_PRODUCTION_WHY = (
+    "under production release-please's release PR sets every addon's version when it"
+    " releases the project (`odoo-nix release versions`; use a `Release-As: x.y.z`"
+    " footer to choose the version)"
+)
+# release-please's own files, at the root.
+RELEASE_FILES = (
+    releaseplease.VERSION_FILE,
+    "CHANGELOG.md",
+    releaseplease.MANIFEST_FILE,
+)
+
+
+def _production_files(pr: PrContext) -> list[str]:
+    """Release-please's files edited by hand, and a script added to a migration folder
+    named for a version: the release PR names it from ``migrations/next/``."""
+    out = []
+    root = str(pr.rules.facts.get("addons_root") or "custom")
+    changed = pr.changed()
+    for path in changed:
+        if path in RELEASE_FILES:
+            out.append(
+                f"{path}: release-please writes it in the release PR, not by hand"
+            )
+    base = None
+    for path in changed:
+        parts = path.split("/")
+        if (
+            len(parts) < 5
+            or parts[0] != root
+            or parts[2] != "migrations"
+            or parts[3] == "0.0.0"
+            or not addonversions.FOLDER.match(parts[3])
+        ):
+            continue
+        base = base or _merge_base(pr)
+        if base is None:
+            return [
+                *out,
+                f"the base branch {pr.base_ref!r} is not fetched (fetch-depth: 0)",
+            ]
+        if pr.show(base, path) is None:
+            out.append(
+                f"{path}: a new script in a folder named for a version: put it in"
+                f" {'/'.join(parts[:3])}/next/, and the release PR names the folder"
+            )
+    return out
 
 
 def _hand_moved(pr: PrContext, why: str) -> list[str]:
