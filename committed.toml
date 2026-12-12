@@ -20,7 +20,7 @@ allowed_types = [
   "deprecate",
 ]
 # A scope is optional; when there is one it names a part of the product. One list for
-# odoo-nix and frappe-nix, owned by python-devops-nix's committed.toml
+# odoo-nix and frappe-nix, owned by devops-nix's committed.toml
 # (docs/conventions.md, Commits). Its shared-config check wants every scope that
 # list has, so a scope frappe-nix coins is not refused here. `deps` is
 # Dependabot's and `main` is release-please's (`chore(main): release X.Y.Z`).

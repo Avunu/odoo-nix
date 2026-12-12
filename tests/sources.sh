@@ -5,7 +5,7 @@
 # without a checkout is how a submodule removed by hand came back, re-cloned,
 # on the next direnv reload.
 #
-# The command is python-devops-nix's lib.sources, configured for odoo-nix in
+# The command is devops-nix's lib.sources, configured for odoo-nix in
 # lib/shell-tools.nix; the base tests the command itself in a stub product's
 # shape. This is the acceptance test of odoo-nix's configuration of it: the
 # label, the hints, OCB (odoo/) cloned commits-only, and recursion.

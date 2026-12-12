@@ -6,7 +6,7 @@ tags: [secrets, agenix, age]
 updated: 2026-10-23
 ---
 
-A project's credentials live in `.age` files encrypted with [age](https://github.com/FiloSottile/age), committed next to the code. The machinery is python-devops-nix's secrets toolkit, shared with frappe-nix: [agenix](https://github.com/ryantm/agenix) for the files and [agenix-shell](https://github.com/aciceri/agenix-shell) for the dev shell.
+A project's credentials live in `.age` files encrypted with [age](https://github.com/FiloSottile/age), committed next to the code. The machinery is devops-nix's secrets toolkit, shared with frappe-nix: [agenix](https://github.com/ryantm/agenix) for the files and [agenix-shell](https://github.com/aciceri/agenix-shell) for the dev shell.
 
 ## Declare who may read them
 

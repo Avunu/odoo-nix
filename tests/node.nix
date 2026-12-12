@@ -1,4 +1,4 @@
-# The addons' JavaScript (lib/node.nix over python-devops-nix's lib.node),
+# The addons' JavaScript (lib/node.nix over devops-nix's lib.node),
 # against tests/fixtures/node-project: a consumer-shaped workspace whose
 # custom addons install with npm and yarn, one has a package.json for tooling
 # and no build, one has none, one has dependencies and no lockfile; and a
@@ -17,7 +17,7 @@
   scriptCheck,
 }:
 let
-  base = inputs.python-devops-nix.lib;
+  base = inputs.devops-nix.lib;
   workspaceRoot = ./fixtures/node-project;
   layout = {
     coreSrc = "odoo";

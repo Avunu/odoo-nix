@@ -1,4 +1,4 @@
-# The addons' JavaScript: python-devops-nix's lib.node (docs/conventions.md,
+# The addons' JavaScript: devops-nix's lib.node (docs/conventions.md,
 # JavaScript) over the workspace's addons. Odoo itself ships browser-ready JS
 # and has no build step; an addon that needs packages, a bundler or a
 # compiler says so with a package.json at its root (or at its repository's,

@@ -34,7 +34,7 @@
   # (lib/odoo_nix_cli/workspace/lock.py), and `project update` says to bump it
   # with `nix flake update`.
   coreSource ? null,
-  # odoo-nix-sources (lib/shell-tools.nix, python-devops-nix's lib.sources):
+  # odoo-nix-sources (lib/shell-tools.nix, devops-nix's lib.sources):
   # `module add` clones a new repo with it, and `project update` checks out a
   # submodule this clone has never had the way shell entry does, as a partial
   # clone. A bare name is looked up on PATH (the odoo-module-cli check's stand-in).

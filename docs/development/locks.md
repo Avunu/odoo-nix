@@ -34,11 +34,11 @@ The rest of `pyproject.toml` is yours. `[dependency-groups].dev` holds developme
 | development | `odooDevEnv` | Every local module installed editable against the checkout, plus the dev group and the [guard rails](guard-rails.md). Odoo itself runs from the checkout's `odoo-bin`, or [without one](commands.md) from its `odoo` package. |
 | test | `odooTestEnv` | The production wheels plus the dev group and the guard rails, with no checkout needed, for sandboxed runs. |
 
-The package set is uv2nix's, then, on a Mac, newer-macOS wheels ([below](#macos-wheels-for-a-newer-macos)), then python-devops-nix's shared package fixes (`lib.python.overrides`: psycopg2, python-ldap, lxml, pycups, python-magic, pyvips and cairocffi), then odoo-nix's own (the OCB build, `lxml_html_clean`), then the project's `pythonOverrides`.
+The package set is uv2nix's, then, on a Mac, newer-macOS wheels ([below](#macos-wheels-for-a-newer-macos)), then devops-nix's shared package fixes (`lib.python.overrides`: psycopg2, python-ldap, lxml, pycups, python-magic, pyvips and cairocffi), then odoo-nix's own (the OCB build, `lxml_html_clean`), then the project's `pythonOverrides`.
 
 ## Build dependencies of old sdists
 
-Some legacy packages that only ship an sdist do not declare `setuptools` as a build dependency. A managed `[tool.uv.extra-build-dependencies]` block grants it to them. `odoo-nix-build-deps update` (python-devops-nix's `lib.python.buildDeps`) derives the block from `uv.lock` after each lock, and `odoo-nix-build-deps check` fails when it is out of date. `odoo project relock`, `odoo project update` and `odoo module …` run it for you.
+Some legacy packages that only ship an sdist do not declare `setuptools` as a build dependency. A managed `[tool.uv.extra-build-dependencies]` block grants it to them. `odoo-nix-build-deps update` (devops-nix's `lib.python.buildDeps`) derives the block from `uv.lock` after each lock, and `odoo-nix-build-deps check` fails when it is out of date. `odoo project relock`, `odoo project update` and `odoo module …` run it for you.
 
 ## Re-locking a project
 
@@ -57,7 +57,7 @@ A failed `uv lock` exits with uv's status here. `odoo module …` and `odoo proj
 
 ## A stale lock is an evaluation error
 
-Every environment goes through python-devops-nix's stale-lock audit. A dependency that `pyproject.toml` declares and `uv.lock` lacks, such as a module added to `modules.txt` without re-locking, fails evaluation with a message that names it:
+Every environment goes through devops-nix's stale-lock audit. A dependency that `pyproject.toml` declares and `uv.lock` lacks, such as a module added to `modules.txt` without re-locking, fails evaluation with a message that names it:
 
 ```text
 odoo-nix: uv.lock does not cover every declared dependency, so the Python
@@ -82,4 +82,4 @@ The shared fixes above need no entry. `python-magic`, for one, is pointed at nix
 
 A wheel's `macosx_<major>_<minor>` tag is the oldest macOS it runs on, and the Python build takes a macOS wheel only up to nixpkgs' SDK (`stdenv.targetPlatform.darwinSdkVersion`, 14.4 in 2026-12). Some packages publish their macOS wheels for recent releases only: opencv-python-headless 5.1, for one, ships `macosx_15_0` wheels alone. Without a wheel it accepts, the build falls back to the sdist, a native build the sandbox cannot do, and the dev shell fails to build on a Mac.
 
-So on a Mac, a package whose lock has no wheel the SDK accepts, but has one for a newer macOS on the same architecture and Python, is installed from that wheel (python-devops-nix's `lib.python.newerMacosWheels`, composed in [`lib/python.nix`](../../lib/python.nix)). It always applies on a Mac and never elsewhere. It is the same choice the build makes, with no macOS floor, and it comes from the lock's tags alone: no package is named. A package with a wheel the SDK takes, or with no macOS wheel at all, is built as before, and nothing changes on Linux. A Mac older than such a wheel's tag fails when it imports the package rather than when it builds the environment; it could not build that environment before either.
+So on a Mac, a package whose lock has no wheel the SDK accepts, but has one for a newer macOS on the same architecture and Python, is installed from that wheel (devops-nix's `lib.python.newerMacosWheels`, composed in [`lib/python.nix`](../../lib/python.nix)). It always applies on a Mac and never elsewhere. It is the same choice the build makes, with no macOS floor, and it comes from the lock's tags alone: no package is named. A package with a wheel the SDK takes, or with no macOS wheel at all, is built as before, and nothing changes on Linux. A Mac older than such a wheel's tag fails when it imports the package rather than when it builds the environment; it could not build that environment before either.

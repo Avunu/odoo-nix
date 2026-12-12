@@ -1,5 +1,5 @@
 """`odoo module build [addon …]`: the build scripts of the addons that have a
-package.json (python-devops-nix docs/conventions.md, JavaScript), run in the
+package.json (devops-nix docs/conventions.md, JavaScript), run in the
 working tree with the shell's node_modules -- what the Nix build runs into
 builtOdoo, for a look at the result before it is committed. An addon is named
 as Odoo names it (`acme_ui`) or by its path from the workspace root

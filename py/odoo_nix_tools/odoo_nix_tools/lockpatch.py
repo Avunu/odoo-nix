@@ -63,7 +63,7 @@ REGULAR = "100644"
 GITLINK = "160000"
 
 # The managed blocks of a uv project's pyproject.toml: lib/oca_sources.py (install set,
-# module sources) and odoo-nix-build-deps (python-devops-nix's python/uv_build_deps.py).
+# module sources) and odoo-nix-build-deps (devops-nix's python/uv_build_deps.py).
 INSTALL_SET = (
     "# >>> odoo-nix: install set (managed from modules.txt) >>>",
     "# <<< odoo-nix: install set <<<",
@@ -616,7 +616,7 @@ def tip_problems(
 ) -> list[str]:
     """Each moved gitlink whose new commit is not the tip of the branch the base's
     .gitmodules pairs it with, at the URL it names: `odoo project update` moves a
-    submodule there and nowhere else (python-devops-nix ``sources pull``)."""
+    submodule there and nowhere else (devops-nix ``sources pull``)."""
     subs = submodules(_show(root, f"{base}:.gitmodules"))
     out = []
     for _, new, _, path in entries:

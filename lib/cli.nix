@@ -23,7 +23,7 @@
 #     and nothing in the dev shell reads this package's passthru (odoo.conf's
 #     addons_path is synthesized independently), so $out is just bin/ + lib/.
 #
-# click/rich are nixpkgs packages (python-devops-nix's lib.python.rich), not
+# click/rich are nixpkgs packages (devops-nix's lib.python.rich), not
 # part of the *consuming* project's own uv-managed pyproject.toml/uv.lock (which
 # lib/oca_sources.py auto-generates around OCA module deps only, and which
 # the CLI's own tooling deps have no business coupling to). `cliPython` uses
@@ -41,7 +41,7 @@
 #     targetPythonEnv = pythonEnvs.odooPythonEnv;
 #     mirrorTree = builtOdoo;               # null for the dev-shell shape
 #     cliScripts = import ./lib/cli-scripts.nix { ... };  # null: no workspace
-#     base = inputs.python-devops-nix.lib;
+#     base = inputs.devops-nix.lib;
 #   }
 
 {
@@ -57,8 +57,8 @@
   # clear message instead of being wired to a workspace that assumes a git
   # checkout.
   cliScripts ? null,
-  # inputs.python-devops-nix.lib: lib/cli-package.nix vendors its post-import
-  # hook and backup fetch layer into the package (python-devops-nix
+  # inputs.devops-nix.lib: lib/cli-package.nix vendors its post-import
+  # hook and backup fetch layer into the package (devops-nix
   # docs/library.md, design rule 6).
   base,
   # Remote restore (lib/odoo_nix_cli/backups.py): the rclone binary, and the
@@ -66,7 +66,7 @@
   # Dev shell only; null elsewhere.
   rcloneBin ? null,
   withSecrets ? null,
-  # The dev shell's TUI (python-devops-nix's lib.tui.script): `odoo ui`, and a
+  # The dev shell's TUI (devops-nix's lib.tui.script): `odoo ui`, and a
   # bare `odoo` at a terminal. Dev shell only; null elsewhere.
   tui ? null,
 }:

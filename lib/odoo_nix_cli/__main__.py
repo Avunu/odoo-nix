@@ -30,7 +30,7 @@ OWN_COMMANDS = {
     "--help",
     "-h",
 }
-#: The dev shell's TUI (lib.tui.script, python-devops-nix): `odoo ui`, and a
+#: The dev shell's TUI (lib.tui.script, devops-nix): `odoo ui`, and a
 #: bare `odoo` in a terminal.
 TUI_ENV = "ODOO_NIX_TUI"
 #: What these, typed bare at a terminal in a shell with the menu, open

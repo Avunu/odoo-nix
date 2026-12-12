@@ -1,6 +1,6 @@
 name: Dependabot auto-merge
 
-# Dependabot pull requests, through python-devops-nix's reusable workflows (its
+# Dependabot pull requests, through devops-nix's reusable workflows (its
 # docs/conventions.md, CI). The nix and pre-commit ones auto-merge, whatever their update
 # type, the OCB pins included. GitHub merges once the branch is mergeable and every
 # *required* status check passes, so auto-merge is only as safe as the checks marked
@@ -12,7 +12,7 @@ name: Dependabot auto-merge
 #   • github_actions: every action pinned in .github/workflows runs here or, through the
 #     reusable workflows (odoo-release, odoo-release-please, odoo-deps), in a product's job
 #     that holds the key (checkout, download-artifact, create-github-app-token,
-#     release-please-action, and through python-devops-nix's actions setup-uv and
+#     release-please-action, and through devops-nix's actions setup-uv and
 #     fetch-metadata). The reusable workflow's `diff` job also holds any pull request whose
 #     diff touches a workflow or an action file.
 #   • uv: py/odoo_nix_tools/uv.lock is what standards-install's `hardened` mode installs,
@@ -56,7 +56,7 @@ jobs:
     permissions:
       contents: write # gh pr merge --auto
       pull-requests: write # gh pr merge --auto
-    uses: Avunu/python-devops-nix/.github/workflows/dependabot-auto-merge.yml@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+    uses: Avunu/devops-nix/.github/workflows/dependabot-auto-merge.yml@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
     with:
       exclude-ecosystems: github_actions uv
       review-dependencies: >-
@@ -73,7 +73,7 @@ jobs:
       contents: write # update-branch without the App
       pull-requests: write # update-branch
       actions: write # without the App, dispatch the required checks on the new head
-    uses: Avunu/python-devops-nix/.github/workflows/dependabot-update-branches.yml@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+    uses: Avunu/devops-nix/.github/workflows/dependabot-update-branches.yml@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
     with:
       dispatch: check.yml pr-policy.yml
     secrets:

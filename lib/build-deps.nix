@@ -1,7 +1,7 @@
 # `odoo-nix-build-deps {update,check} [pyproject.toml] [uv.lock]`: keeps
 # [tool.uv.extra-build-dependencies] in step with uv.lock, between the
 # `# >>> odoo-nix: sdist build deps (managed) >>>` sentinels. Every package
-# the lock has no wheel for gets setuptools. python-devops-nix's
+# the lock has no wheel for gets setuptools. devops-nix's
 # lib.python.buildDeps (python/uv_build_deps.py there).
 { pkgs, base }:
 base.python.buildDeps {

@@ -84,7 +84,7 @@ class ProductBuilds(unittest.TestCase):
         self.assertEqual(e.caller_stem, "odoo-*")
         self.assertEqual(e.init_app, "odoo-init")
         self.assertEqual(e.version_file, "version.txt")
-        self.assertEqual(e.base_input, "python-devops-nix")
+        self.assertEqual(e.base_input, "devops-nix")
         self.assertEqual(
             e.install_spec.format(owner="Avunu", repo="odoo-nix", rev="abc123"),
             "odoo-nix-tools @ git+https://github.com/Avunu/odoo-nix@abc123"

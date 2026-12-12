@@ -43,7 +43,7 @@ class DecisionTable(unittest.TestCase):
             (
                 (
                     "github_actions",
-                    "Avunu/python-devops-nix/.github/actions/standards-install",
+                    "Avunu/devops-nix/.github/actions/standards-install",
                 ),
                 {},
                 "review",

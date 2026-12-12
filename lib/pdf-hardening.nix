@@ -1,5 +1,5 @@
 # The systemd overrides for the units that render PDF reports with pdfkiln: odoo.service
-# and odoo-migrate (modules/nixos.nix builds them on python-devops-nix's chromium and jit
+# and odoo-migrate (modules/nixos.nix builds them on devops-nix's chromium and jit
 # profiles). tests/pdf-hardened.nix applies the same set to a probe unit and renders a
 # PDF with it, so the test and the units cannot drift apart.
 #

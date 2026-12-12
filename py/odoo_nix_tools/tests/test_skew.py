@@ -3,7 +3,7 @@
 this version, so a synced checkout is clean without ``ODOO_NIX_ALLOW_SKEW``; another
 ``--expect-rev`` (odoo-init passes it on) or a caller moved by hand is exit 3.
 
-The fixture's flake.lock pins the fake rev ``a…a`` and no python-devops-nix under
+The fixture's flake.lock pins the fake rev ``a…a`` and no devops-nix under
 odoo-nix, so the core's own row is skipped (as it is for an editable core).
 """
 

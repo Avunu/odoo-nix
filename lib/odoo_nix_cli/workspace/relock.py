@@ -1,4 +1,4 @@
-"""A project's one consumer-facing relock (python-devops-nix
+"""A project's one consumer-facing relock (devops-nix
 docs/conventions.md, Relock), in its two forms: ``odoo project relock`` in the
 dev shell, and ``nix run .#relock`` outside it (lib/relock.nix runs ``main``).
 Both run ``run``, with the workspace configuration lib/cli-scripts.nix bakes.

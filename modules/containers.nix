@@ -14,7 +14,7 @@
 # PostgreSQL is external.
 #
 # The image carries the OCI labels and a HEALTHCHECK on /web/health
-# (python-devops-nix docs/conventions.md, Containers). Since 2.0.0 it is named
+# (devops-nix docs/conventions.md, Containers). Since 2.0.0 it is named
 # <registry>/<name>/odoo (1.x's <name>-odoo was the default) and runs as
 # uid/gid 1000 (containers.nonRoot; root was the default).
 { inputs, ... }:
@@ -33,11 +33,11 @@
       odooPkg = config.packages.default or null;
 
       # BLAS and OpenMP pools capped at one thread, as in the dev shell and
-      # services.odoo-nix (python-devops-nix lib.python.threadCaps).
-      inherit (inputs.python-devops-nix.lib.python) threadCaps;
+      # services.odoo-nix (devops-nix lib.python.threadCaps).
+      inherit (inputs.devops-nix.lib.python) threadCaps;
 
       # The image's name, labels, user, /etc/passwd and /etc/group, healthcheck
-      # and writable directories (python-devops-nix lib.containers). The image
+      # and writable directories (devops-nix lib.containers). The image
       # is <name>/<role>, the same rule as frappe-nix's images, prefixed by
       # containers.registry. With containers.nonRoot (the default since 2.0.0)
       # it runs as odoo, uid/gid 1000, home /var/lib/odoo; root otherwise. The
@@ -45,7 +45,7 @@
       # it as the `odoo-nix` input, as the scaffold does. containers.labels
       # overrides any of them, for a project that labels its image with its own
       # repository and version.
-      containers = inputs.python-devops-nix.lib.containers.mk {
+      containers = inputs.devops-nix.lib.containers.mk {
         inherit pkgs;
         label = "odoo-nix";
         inherit (cfg) name;
@@ -71,9 +71,9 @@
         [[ $status == "HTTP/1."?" 200 "* ]] || { echo "odoo-healthcheck: $status" >&2; exit 1; }
       '';
 
-      # The PDF renderer: python-devops-nix's pdfkiln, which provides the
+      # The PDF renderer: devops-nix's pdfkiln, which provides the
       # wkhtmltopdf command. It renders with Chromium (nixpkgs' chromium here).
-      pdfkiln = inputs.python-devops-nix.packages.${pkgs.stdenv.hostPlatform.system}.pdfkiln;
+      pdfkiln = inputs.devops-nix.packages.${pkgs.stdenv.hostPlatform.system}.pdfkiln;
 
       runtimeDeps = with pkgs; [
         bashInteractive
@@ -128,7 +128,7 @@
         set -euo pipefail
         CONF=/etc/odoo/odoo.conf
 
-        # Every variable this entrypoint reads is ODOO_NIX_* (python-devops-nix
+        # Every variable this entrypoint reads is ODOO_NIX_* (devops-nix
         # docs/conventions.md, Tool-owned variables). The old ODOO_* names, read
         # through 1.x, refuse to start since 2.0.0: ignored, ODOO_DB_HOST
         # would quietly become the default host.
