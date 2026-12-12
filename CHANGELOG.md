@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.4.0](https://github.com/Avunu/odoo-nix/compare/v3.3.0...v3.4.0) (2026-12-12)
+
+
+### Features
+
+* **release:** release a project to a production branch ([#227](https://github.com/Avunu/odoo-nix/issues/227)) ([b7ea8ad](https://github.com/Avunu/odoo-nix/commit/b7ea8adb2cd83155d258b054575687648cf00296))
+
+
+### Bug Fixes
+
+* **deps:** bump the nix group with 3 updates ([#225](https://github.com/Avunu/odoo-nix/issues/225)) ([7cc1c41](https://github.com/Avunu/odoo-nix/commit/7cc1c41403dce1eaae084e456b118b8930b74be4))
+* **deps:** bump the ocb group with 3 updates ([#224](https://github.com/Avunu/odoo-nix/issues/224)) ([a7000c0](https://github.com/Avunu/odoo-nix/commit/a7000c0862a73656d047180306422cc398b79b2f))
+
 ## [3.3.0](https://github.com/Avunu/odoo-nix/compare/v3.2.2...v3.3.0) (2026-12-09)
 
 
