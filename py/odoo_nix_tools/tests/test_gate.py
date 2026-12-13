@@ -322,18 +322,36 @@ class Test(GateCase):
         code, _ = self.gate(root, "test", fake, env=env)
         self.assertEqual(code, 0)
         names = [c[0] for c in fake.calls]
-        self.assertEqual(names[:3], ["initdb", "pg_ctl", "odoo"])
+        self.assertEqual(names[:4], ["odoo-nix-db-nocow", "initdb", "pg_ctl", "odoo"])
         self.assertEqual(fake.calls[-1][-1], "stop")
-        start = fake.calls[1]
+        # The datadir is marked before initdb writes into it.
+        self.assertEqual(fake.calls[0][:2], ["odoo-nix-db-nocow", "prepare"])
+        self.assertTrue(fake.calls[0][2].endswith(".odoo-nix/test/pg"))
+        start = fake.calls[2]
         sock = start[start.index("-o") + 1].split()[1]
         self.assertTrue(sock.startswith("/"))
+        for flag in ("fsync=off", "full_page_writes=off", "synchronous_commit=off"):
+            self.assertIn(flag, start[start.index("-o") + 1])
         self.assertEqual(
-            fake.calls[2][:6], ["odoo", "--db-host", sock, "--db-user", "odoo", "test"]
+            fake.calls[3][:6], ["odoo", "--db-host", sock, "--db-user", "odoo", "test"]
         )
-        self.assertEqual(fake.calls[2][6], "fixture_a,fixture_b")
+        self.assertEqual(fake.calls[3][6], "fixture_a,fixture_b")
         self.assertFalse(Path(sock).exists())
         # An exported COVERAGE_FILE wins.
         self.assertEqual({e["COVERAGE_FILE"] for e in fake.envs}, {"/elsewhere"})
+
+    def test_ci_cluster_runs_without_the_nocow_helper(self) -> None:
+        # Off btrfs, or in a shell without odoo-nix-db-nocow, the cluster is still started.
+        root = self.addons()
+        conf = self.tmp / "odoo.conf"
+        conf.write_text("[options]\naddons_path = /x\n")
+        fake = Fake({"odoo-nix-db-nocow": -1})
+        env = {"ODOO_NIX_CI": "1", "ODOO_RC": str(conf), "COVERAGE_FILE": "/elsewhere"}
+        code, report = self.gate(root, "test", fake, env=env)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.steps(report)["postgres"], "passed")
+        names = [c[0] for c in fake.calls]
+        self.assertEqual(names[:3], ["odoo-nix-db-nocow", "initdb", "pg_ctl"])
 
     def test_cluster_stopped_after_a_failure(self) -> None:
         root = self.addons()
