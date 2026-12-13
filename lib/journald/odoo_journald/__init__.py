@@ -8,12 +8,12 @@ leaves as
 
     <N>{logger} [{db}] {message} {perf_info}
 
-(python-devops-nix docs/conventions.md, Journald line format): ``<N>`` the record's
+(devops-nix docs/conventions.md, Journald line format): ``<N>`` the record's
 syslog priority on every line of it, tracebacks included, ``[{db}]`` the
 database the record belongs to (left out when there is none), and Odoo's
 ``perf_info`` (query count and times on a request line) after the message.
 The core -- priorities, the ``JOURNAL_STREAM`` check, the per-line prefix,
-ANSI stripping -- is python-devops-nix's ``_journald.py``; what is Odoo's is
+ANSI stripping -- is devops-nix's ``_journald.py``; what is Odoo's is
 here: who the tenant is, the ``perf_info`` suffix, and where to patch.
 
 Loaded by a ``.pth`` graft (``zzz-odoo-journald.pth``, lib/journald.nix) in

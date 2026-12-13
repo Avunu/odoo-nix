@@ -6,7 +6,7 @@ version: 2
 # prefix.
 #
 # Every ecosystem waits seven days after a release before proposing it
-# (python-devops-nix docs/conventions.md, Dependabot), so a version that is pulled or
+# (devops-nix docs/conventions.md, Dependabot), so a version that is pulled or
 # patched within the week never reaches a pull request. Security updates are not
 # held back.
 #
@@ -59,11 +59,11 @@ updates:
       exclude: ["ocb-*"]
     commit-message:
       prefix: "fix(deps)"
-    # python-devops-nix is standards-core too: its lock node moves with the
+    # devops-nix is standards-core too: its lock node moves with the
     # standards-core URL and the actions' SHAs, all at once (`nix run .#bump-base`;
     # checks.standards-core-pins fails a lone bump).
     ignore:
-      - dependency-name: python-devops-nix
+      - dependency-name: devops-nix
     groups:
       ocb:
         patterns: ["ocb-*"]
@@ -86,7 +86,7 @@ updates:
       pre-commit-hooks:
         patterns: ["*"]
 
-  # GitHub Actions used by the workflows in .github/workflows. python-devops-nix's
+  # GitHub Actions used by the workflows in .github/workflows. devops-nix's
   # actions and reusable workflows move with its other pins (`nix run .#bump-base`).
   # Reviewed by a person, never auto-merged (dependabot-auto-merge.yml, exclude-ecosystems):
   # these actions run in the products' jobs that hold the org App's key.
@@ -99,17 +99,17 @@ updates:
     commit-message:
       prefix: "fix(deps)"
     ignore:
-      - dependency-name: "Avunu/python-devops-nix*"
+      - dependency-name: "Avunu/devops-nix*"
     groups:
       github-actions:
         patterns: ["*"]
 
   # odoo-nix-tools' lock (py/odoo_nix_tools/uv.lock), which its suites run from without
-  # Nix (`uv run python -m unittest discover -s tests`), and which python-devops-nix's
+  # Nix (`uv run python -m unittest discover -s tests`), and which devops-nix's
   # standards-install `hardened` installs, by hash, in every product job that holds the org
   # App's key. So its PR is reviewed by a person, never auto-merged
   # (dependabot-auto-merge.yml, exclude-ecosystems). standards-core moves with every other
-  # python-devops-nix pin (`nix run .#bump-base`), never on its own.
+  # devops-nix pin (`nix run .#bump-base`), never on its own.
   - package-ecosystem: uv
     directory: /py/odoo_nix_tools
     schedule:

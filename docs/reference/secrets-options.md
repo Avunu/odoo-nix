@@ -6,7 +6,7 @@ tags: [reference, options, secrets]
 updated: 2026-10-23
 ---
 
-These are declared at the top level of the project flake, beside `perSystem`, not inside it. The module is python-devops-nix's `lib.secrets.mkModule`. See [Secrets](../development/secrets.md).
+These are declared at the top level of the project flake, beside `perSystem`, not inside it. The module is devops-nix's `lib.secrets.mkModule`. See [Secrets](../development/secrets.md).
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |

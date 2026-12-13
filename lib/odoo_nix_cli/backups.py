@@ -1,9 +1,9 @@
 """The backup store behind `odoo db restore` and `odoo project restore`:
-python-devops-nix's fetch layer (lib.backups; its docs/library.md, Secrets and
+devops-nix's fetch layer (lib.backups; its docs/library.md, Secrets and
 backups) with odoo-nix's layout and names.
 
 `_backups` is the base's python/backups.py, copied into this package when Nix
-builds the CLI (lib/cli.nix; python-devops-nix docs/library.md, design rule
+builds the CLI (lib/cli.nix; devops-nix docs/library.md, design rule
 6), so it is not in the source tree. Standard library only, and no `odoo` import.
 
 Connection: the BACKUPS_* variables of the backup-access secret. Overrides:

@@ -54,7 +54,7 @@ The deployable is the project's `packages.default`: the assembled Odoo tree wrap
 
 ## The project
 
-odoo-nix is open source under the [MIT License](../LICENSE). The source, issues and pull requests are at [github.com/Avunu/odoo-nix](https://github.com/Avunu/odoo-nix). Its sibling for Frappe and ERPNext is [frappe-nix](https://docs.avunu.net/frappe-nix/docs/); both build on the shared pieces of [python-devops-nix](https://github.com/Avunu/python-devops-nix).
+odoo-nix is open source under the [MIT License](../LICENSE). The source, issues and pull requests are at [github.com/Avunu/odoo-nix](https://github.com/Avunu/odoo-nix). Its sibling for Frappe and ERPNext is [frappe-nix](https://docs.avunu.net/frappe-nix/docs/); both build on the shared pieces of [devops-nix](https://github.com/Avunu/devops-nix).
 
 > [!NOTE]
 > These pages describe the `main` branch of odoo-nix. They live in the `docs/` folder of the repository and change with the code, so the version you read is the version in the checkout you have.

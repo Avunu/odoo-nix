@@ -1,7 +1,7 @@
 name: autofix
 
 # Pushes what `nix fmt` and the prek hooks would rewrite to the pull request's branch, for
-# a clone that does not run them, through python-devops-nix's pre-commit-autofix action
+# a clone that does not run them, through devops-nix's pre-commit-autofix action
 # (its docs/conventions.md, CI). check.yml's `lint` and the nix-lint check in `flake` stay
 # the gate; this makes them pass. The push is GITHUB_TOKEN's and starts no workflow, so
 # the action dispatches check.yml and pr-policy.yml on the branch, as release.yml does for
@@ -43,7 +43,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: true # zizmor: ignore[artipacked] the action pushes
 
-      - uses: Avunu/python-devops-nix/.github/actions/pre-commit-autofix@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+      - uses: Avunu/devops-nix/.github/actions/pre-commit-autofix@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
         with:
           fixers: nix fmt
           dispatch: |

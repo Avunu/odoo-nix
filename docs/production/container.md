@@ -65,7 +65,7 @@ odoo-nix.containers.labels = {
 
 ## The image name
 
-python-devops-nix names images `<REGISTRY>/<name>/<role>`, and so does odoo-nix since 2.0.0: `<name>/odoo`. Through 1.x the default was `<name>-odoo`, with `containers.roleImageNames` to opt in to the new name. That option is gone, and setting it is an error. A host that pulls or runs the image by name has to change with it; otherwise it keeps running the last image it had under the old name.
+devops-nix names images `<REGISTRY>/<name>/<role>`, and so does odoo-nix since 2.0.0: `<name>/odoo`. Through 1.x the default was `<name>-odoo`, with `containers.roleImageNames` to opt in to the new name. That option is gone, and setting it is an error. A host that pulls or runs the image by name has to change with it; otherwise it keeps running the last image it had under the old name.
 
 ## Running as non-root
 

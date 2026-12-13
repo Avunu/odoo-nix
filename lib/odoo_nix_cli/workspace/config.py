@@ -32,7 +32,7 @@ class WorkspaceConfig:
     oca_dataset: str
     oca_bundles: str
     layout: Layout
-    # odoo-nix-sources (python-devops-nix's lib.sources): a repository's first clone.
+    # odoo-nix-sources (devops-nix's lib.sources): a repository's first clone.
     sources: str
     # The re-lock (odoo_nix_cli.workspace.update): the interpreter that runs
     # lib/oca_sources.py, which rewrites pyproject.toml's managed blocks from
@@ -44,7 +44,7 @@ class WorkspaceConfig:
     # OCB's store path when it is a flake input (coreSource), else None:
     # <coreSrc> is then a symlink to it, shadowed for the lock.
     core_source: str | None
-    # odoo-nix-node (lib/node.nix, python-devops-nix's lib.node): the addons'
+    # odoo-nix-node (lib/node.nix, devops-nix's lib.node): the addons'
     # JavaScript builds, which `odoo module build` runs. None without one.
     node: str | None
     # Where pyproject.toml and uv.lock live, from the root: "." for a

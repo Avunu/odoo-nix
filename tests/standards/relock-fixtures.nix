@@ -4,7 +4,7 @@
 # `npm install --package-lock-only` there, needs network), then
 # scripts/gen_fixture_data.py (the fixture data the package ships). The work
 # tree's odoo-nix-tools runs, against standards-core from the locked
-# python-devops-nix.
+# devops-nix.
 {
   pkgs,
   standardsCore,

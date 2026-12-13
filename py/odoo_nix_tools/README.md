@@ -1,7 +1,7 @@
 # odoo-nix-tools
 
 odoo-nix's standards tools: the `odoo-nix <command>` CLI (import name `odoo_nix_tools`),
-built on python-devops-nix's `standards-core`. It keeps the managed files, profiles, CI
+built on devops-nix's `standards-core`. It keeps the managed files, profiles, CI
 gates and release steps of two shapes of Odoo repository in line: a **project** (an
 odoo-nix workspace, `[tool.odoo-nix]` in the root `pyproject.toml`) and an **addon
 repository** in addons mode (`[tool.odoo-nix]` in `nix/pyproject.toml`). The design
@@ -67,7 +67,7 @@ uv run --locked python -m unittest discover -s tests
 and against a local copy of the core instead:
 
 ```
-PYTHONPATH=. uv run --no-project --with-editable <python-devops-nix>/standards \
+PYTHONPATH=. uv run --no-project --with-editable <devops-nix>/standards \
   python -m unittest discover -s tests
 ```
 
@@ -81,6 +81,6 @@ under every profile with those locks. After a change to a fixture tree alone,
 (`test_fixtures_render` compares them).
 
 The core is pinned in three places that name one commit: flake.lock's
-`python-devops-nix`, `standards-core @ git+…@<sha>` above, and every
-`Avunu/python-devops-nix/…@<sha>` in `.github/**`. `nix run .#bump-base -- <tag|sha>`
+`devops-nix`, `standards-core @ git+…@<sha>` above, and every
+`Avunu/devops-nix/…@<sha>` in `.github/**`. `nix run .#bump-base -- <tag|sha>`
 moves them, and this directory's `uv.lock`, together (`checks.standards-core-pins`).

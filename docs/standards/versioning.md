@@ -24,7 +24,7 @@ The files in a checkout, its `flake.lock` and the tools that check them must nam
 
 1. **The tools**: `--expect-rev` (`$ODOO_NIX_EXPECT_REV`; in CI the lint gate's `odoo-lint.yml` exports it from its own step reading `flake.lock`, and `standards-install` exports it in the jobs that install with uv) must be the odoo-nix revision `flake.lock` pins.
 2. **The callers**: every `uses:` of an `odoo-*.yml` workflow must name the locked revision and the running version.
-3. **The core**: the standards-core the tools run must be the python-devops-nix commit the locked odoo-nix pins.
+3. **The core**: the standards-core the tools run must be the devops-nix commit the locked odoo-nix pins.
 
 `ODOO_NIX_ALLOW_SKEW=1` turns the three off, for odoo-nix's own tests and fixtures. Locally `odoo-init --sync` runs from the odoo-nix the lock pins (after phase A locks the flake it re-executes there when that is another release), so a sync never writes files for a different odoo-nix than the lock's.
 
@@ -41,7 +41,7 @@ For each repository, in a temporary clone of its integration branch: `nix flake 
 
 ## odoo-nix's pin of standards-core
 
-odoo-nix reaches the engine three ways: `flake.lock`'s `python-devops-nix` node, the `standards-core @ git+https://github.com/Avunu/python-devops-nix@<sha>#subdirectory=standards` dependency of odoo-nix-tools (what `uv tool install` resolves), and every `Avunu/python-devops-nix/…@<sha>` in `.github/**`. They name one commit, which is on python-devops-nix's `main` or a `v*` tag. `nix run .#bump-base -- <tag|sha> [COMMENT]` moves all three at once, and the dev lock (`py/odoo_nix_tools/uv.lock`) with them; the `standards-core-pins` flake check compares them offline, and check.yml's `standards-core-pins` job adds the reachability. Dependabot is told to leave them alone.
+odoo-nix reaches the engine three ways: `flake.lock`'s `devops-nix` node, the `standards-core @ git+https://github.com/Avunu/devops-nix@<sha>#subdirectory=standards` dependency of odoo-nix-tools (what `uv tool install` resolves), and every `Avunu/devops-nix/…@<sha>` in `.github/**`. They name one commit, which is on devops-nix's `main` or a `v*` tag. `nix run .#bump-base -- <tag|sha> [COMMENT]` moves all three at once, and the dev lock (`py/odoo_nix_tools/uv.lock`) with them; the `standards-core-pins` flake check compares them offline, and check.yml's `standards-core-pins` job adds the reachability. Dependabot is told to leave them alone.
 
 ## The addons' release flow
 

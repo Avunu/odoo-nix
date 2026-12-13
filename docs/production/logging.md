@@ -26,7 +26,7 @@ Every unit the module defines or turns on carries `APP_SERVICE` and `APP_SITE` (
 | `db` | `postgresql`, `postgresql-setup`, with `database.createLocally` | their own |
 | `nginx` | `nginx`, with `nginx.enable` | their own |
 
-`APP_SITE` is `dbName`. With no pinned `dbName` (several databases behind `dbFilter`) it is left out. The roles are python-devops-nix's one written list (`lib.journald.roles`).
+`APP_SITE` is `dbName`. With no pinned `dbName` (several databases behind `dbFilter`) it is left out. The roles are devops-nix's one written list (`lib.journald.roles`).
 
 ## Priorities
 
@@ -34,7 +34,7 @@ Odoo's stderr format is made for a terminal and lands in the journal at priority
 
 `odoo-migrate`'s own progress lines stay at priority 6; Odoo's warnings and errors during a migration get their priorities too.
 
-This is the `odoo_journald` graft (`lib/journald.nix`, over python-devops-nix's `lib.journald`), in every Python environment odoo-nix builds, production included, loaded by a `.pth` file so `odoo-bin` run any way gets it. It only acts when stderr really is the journal stream (`$JOURNAL_STREAM`), so running the same package from a terminal keeps Odoo's own format. `logging.journald` and `$ODOO_NIX_JOURNALD` no longer do anything; both are accepted with a warning through 1.x.
+This is the `odoo_journald` graft (`lib/journald.nix`, over devops-nix's `lib.journald`), in every Python environment odoo-nix builds, production included, loaded by a `.pth` file so `odoo-bin` run any way gets it. It only acts when stderr really is the journal stream (`$JOURNAL_STREAM`), so running the same package from a terminal keeps Odoo's own format. `logging.journald` and `$ODOO_NIX_JOURNALD` no longer do anything; both are accepted with a warning through 1.x.
 
 ## Requests
 

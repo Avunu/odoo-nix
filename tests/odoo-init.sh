@@ -279,7 +279,7 @@ check "a failed uv lock still stages the project" eval \
   'git -C acme ls-files --error-unmatch -- flake.nix > /dev/null 2>&1'
 
 # ── removed flags ────────────────────────────────────────────────────────────
-# --series was --version's name before odoo-nix 2.0.0 (python-devops-nix
+# --series was --version's name before odoo-nix 2.0.0 (devops-nix
 # docs/conventions.md, Scaffolder: version flag): a usage error that names it.
 init renamed --series 19.0 acme
 expect_rc 1

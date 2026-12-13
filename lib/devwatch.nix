@@ -1,6 +1,6 @@
 # The odoo_devwatch package: odoo-nix's tree (lib/devwatch/odoo_devwatch: the
 # autoreload watcher's filter, configured by ODOO_NIX_WATCH_EXCLUDE and
-# ODOO_NIX_WATCH_EXCLUDE_IF_COVERED) with python-devops-nix's post-import hook
+# ODOO_NIX_WATCH_EXCLUDE_IF_COVERED) with devops-nix's post-import hook
 # (_hook.py) put beside it, as lib.python.mkGraft does for every .pth graft.
 #
 # DEVELOPMENT ONLY. lib/python.nix grafts it into the dev and test virtualenvs
@@ -13,7 +13,7 @@
 #   import ./lib/devwatch.nix { inherit pkgs base; }
 {
   pkgs,
-  # inputs.python-devops-nix.lib
+  # inputs.devops-nix.lib
   base,
 }:
 

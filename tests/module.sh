@@ -9,7 +9,7 @@
 # to take away a module's code without --force: that refusal is checked, and
 # the rest runs with --force or with no module code at stake.
 #
-# `pull` is the exception: it is python-devops-nix's real command, which is what
+# `pull` is the exception: it is devops-nix's real command, which is what
 # `project update` moves submodules with.
 #
 #   bash tests/module.sh <odoo> <templates/project/pyproject.toml> <odoo-nix-sources>

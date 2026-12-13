@@ -16,7 +16,7 @@ PostgreSQL rewrites pages in place. On btrfs, copy-on-write turns every such wri
 odoo-nix-db-nocow migrate "$PGDATA"
 ```
 
-It copies the stopped cluster into a NOCOW directory and keeps its mode 0700. On any other filesystem the option does nothing. It is python-devops-nix's `lib.dbNocow`.
+It copies the stopped cluster into a NOCOW directory and keeps its mode 0700. On any other filesystem the option does nothing. It is devops-nix's `lib.dbNocow`.
 
 ## Small submodule clones
 
@@ -26,7 +26,7 @@ On every entry the shell also stops those clones from growing behind your back: 
 
 ## One thread per numeric library
 
-The dev shell, the production units and the container image all set `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS` to 1 (python-devops-nix's `lib.python.threadCaps`). NumPy, SciPy and pandas, any of which a module may pull in, size their pools to the host's CPU count on import. A request-serving process gains nothing from that: the pools cost threads in every worker, can fail outright on a many-core host (`OpenBLAS blas_thread_init: pthread_create failed`), and do not survive a forking server's fork cleanly.
+The dev shell, the production units and the container image all set `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS` to 1 (devops-nix's `lib.python.threadCaps`). NumPy, SciPy and pandas, any of which a module may pull in, size their pools to the host's CPU count on import. A request-serving process gains nothing from that: the pools cost threads in every worker, can fail outright on a many-core host (`OpenBLAS blas_thread_init: pthread_create failed`), and do not survive a forking server's fork cleanly.
 
 ## The restore cache
 

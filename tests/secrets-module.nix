@@ -1,4 +1,4 @@
-# odoo-nix's secrets module (modules/secrets.nix): python-devops-nix's
+# odoo-nix's secrets module (modules/secrets.nix): devops-nix's
 # lib.secrets.mkModule with odoo-nix's names, evaluated through lib.mkFlake as
 # a consumer's flake would be. The base tests the module itself
 # (lib-secrets-module, lib-secrets-schema); these pin odoo-nix's choices: the

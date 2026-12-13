@@ -186,7 +186,7 @@ let
     assert checked;
     coreEntries ++ map rel relOca ++ externalEntries ++ map rel relRest ++ componentsAbs;
 
-  # The directories that can be JavaScript targets (python-devops-nix
+  # The directories that can be JavaScript targets (devops-nix
   # docs/conventions.md, JavaScript), as [ { key; src; } ] with keys relative
   # to the workspace: each module repository and the custom directory as
   # roots (a workspace whose members are its addons), and every addon in

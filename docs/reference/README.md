@@ -14,7 +14,7 @@ updated: 2026-11-03
 | `flakeModules.default` | The flake-parts module: the dev shell, the packages, the container image and the `odoo-nix` option tree. |
 | `nixosModules.default` | The standalone `services.odoo-nix` NixOS module. |
 | `lib.mkFlake` | `flake-parts.lib.mkFlake` with odoo-nix's own inputs merged into the consumer's, so a project declares only `odoo-nix` and `nixpkgs.follows`. |
-| `lib.overrides` | Python native-build overlays, `lib.overrides.<PACKAGE> { pkgs }`, each a `final: prev:` overlay: python-devops-nix's shared fixes one by one (psycopg2, python-ldap, lxml, pycups, python-magic, pyvips, cairocffi) and `libsass`. Every project's environment already has the shared ones; these are for a flake that builds its own package set. |
+| `lib.overrides` | Python native-build overlays, `lib.overrides.<PACKAGE> { pkgs }`, each a `final: prev:` overlay: devops-nix's shared fixes one by one (psycopg2, python-ldap, lxml, pycups, python-magic, pyvips, cairocffi) and `libsass`. Every project's environment already has the shared ones; these are for a flake that builds its own package set. |
 | `lib.addons` | The `addons_path` synthesis (`lib/addons.nix`), for testing and advanced use. |
 | `lib.odoo-ls` | The odoo-ls package builder. |
 | `packages.<SYSTEM>.odoo-init`, `.default` | The scaffolder. |

@@ -440,7 +440,7 @@ def _migration_lock(db_name: str):
 
 
 class _SnapshotRunner(flow.Runner):
-    """python-devops-nix's migrate flow (lib.nixos.migrate.modules, vendored
+    """devops-nix's migrate flow (lib.nixos.migrate.modules, vendored
     as odoo_nix_cli/_migrate), for the steps `odoo db migrate` takes itself:
     take(), restore() and prune(). The flow's own run() does not fit: the
     migration decides in-process, from its plan, whether there is anything
@@ -495,7 +495,7 @@ class _SnapshotRunner(flow.Runner):
             return command(*args, **kwargs)
         return super().call(command, *args, env=env, **kwargs)
 
-    #: Snapshots named before odoo-nix took its flow from python-devops-nix:
+    #: Snapshots named before odoo-nix took its flow from devops-nix:
     #: `odoo db backup`'s own names, `2026_01_01_12_00_00.dump`.
     _LEGACY = re.compile(r"\d{4}(_\d\d){5}\.dump(\.zip)?")
 
@@ -928,7 +928,7 @@ def _migrate_restored(db_name: str) -> None:
 
 
 def _overwrite(force: bool, no_force: bool) -> bool:
-    """Restore overwrites an existing database unless --no-force (python-devops-nix
+    """Restore overwrites an existing database unless --no-force (devops-nix
     docs/conventions.md, Restore: overwrite). --force was the old opt-in, a no-op
     through 1.x; since 2.0.0 it is a usage error that says so."""
     if force:

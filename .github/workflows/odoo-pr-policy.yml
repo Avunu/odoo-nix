@@ -10,7 +10,7 @@ name: odoo-pr-policy
 # as passed: the release's bump commit needs every required context green.
 #
 # odoo-nix is the odoo-nix-tools of the odoo-nix the checkout's flake.lock pins, installed
-# with `uv tool install` (python-devops-nix's standards-install, which exports
+# with `uv tool install` (devops-nix's standards-install, which exports
 # ODOO_NIX_EXPECT_REV for the skew check); committed is that odoo-nix's build
 # (packages.committed). The checkout's own flake (with its submodules) is never evaluated.
 
@@ -67,7 +67,7 @@ jobs:
         with:
           determinate: false
 
-      - uses: Avunu/python-devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+      - uses: Avunu/devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -81,7 +81,7 @@ jobs:
           ref="$(jq -r '.nodes[.nodes.root.inputs["odoo-nix"]].locked | "github:\(.owner)/\(.repo)/\(.rev)"' flake.lock)"
           echo "$(nix build --no-link --print-out-paths "$ref#committed")/bin" >> "$GITHUB_PATH"
 
-      - uses: Avunu/python-devops-nix/.github/actions/standards-pr-policy@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+      - uses: Avunu/devops-nix/.github/actions/standards-pr-policy@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
         with:
           cli: odoo-nix
           integration: ${{ inputs.integration-branch }}

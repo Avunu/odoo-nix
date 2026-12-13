@@ -1,4 +1,4 @@
-# The stale-lock audit (python-devops-nix's lib.python.lockAudit, wired in
+# The stale-lock audit (devops-nix's lib.python.lockAudit, wired in
 # lib/python.nix) against tests/fixtures/stale-lock: 18.0's fixture after a
 # module was added to the install set without re-locking. uv2nix alone would
 # build the environment without it; the audit names it and fails evaluation.
@@ -16,7 +16,7 @@ let
     projectName = "odoo-nix-stale-lock";
     coreSource = inputs.ocb-18;
     inherit (inputs) pyproject-nix pyproject-build-systems uv2nix;
-    pythonLib = inputs.python-devops-nix.lib.python;
+    pythonLib = inputs.devops-nix.lib.python;
   };
   inherit (envs.lockAudit) missing message;
 

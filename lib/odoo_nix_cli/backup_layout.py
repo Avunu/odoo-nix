@@ -1,4 +1,4 @@
-"""odoo-nix's backup layout, for python-devops-nix's fetch layer (lib.backups,
+"""odoo-nix's backup layout, for devops-nix's fetch layer (lib.backups,
 `Layout`): one folder per database, holding one dump file per backup.
 
     <prefix>/<database>/<YYYY_MM_DD_HH_MM_SS>.dump[.zip]

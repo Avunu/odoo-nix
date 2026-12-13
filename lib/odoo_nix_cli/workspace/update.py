@@ -9,7 +9,7 @@ lock directory (nix/), the install set is every installable local addon, and
 the flake inputs the shell links in (externalSources) are linked first, so a
 relock works in a clone whose shell has never started.
 update first moves every submodule onto the tip of the branch .gitmodules pins
-it to (as that branch: python-devops-nix's ``sources pull``), removes what an
+it to (as that branch: devops-nix's ``sources pull``), removes what an
 editable install left in the addons' sources (workspace/editable.py), then
 does the same, and ends with ``odoo-init --sync`` (odoo-nix's
 standards: the managed files and the standards' own locks), so everything that
@@ -168,7 +168,7 @@ def pull(cfg: WorkspaceConfig) -> None:
     run([cfg.sources, "enter", "--treeless", core_src, os.getcwd()])
     run(git("submodule", "update", "--init", "--recursive"))
     # Each submodule onto the tip of its .gitmodules-pinned branch, *as* that
-    # branch, not detached at it: python-devops-nix's lib.sources does this
+    # branch, not detached at it: devops-nix's lib.sources does this
     # (`odoo-nix-sources pull`), as frappe-nix's `bench update` does, so the
     # editor's branch picker shows the branch the submodule follows. Never
     # recursing into nested submodules: in a partial clone that check is a lazy

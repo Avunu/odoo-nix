@@ -1,7 +1,7 @@
 """`odoo project update` -- pull submodules, relock and sync odoo-nix's
 standards (`odoo-init --sync`), then (by default) run the same migrate engine
 `odoo db migrate --all` uses; `odoo project relock`
--- the relock alone, odoo-nix's one consumer-facing relock (python-devops-nix
+-- the relock alone, odoo-nix's one consumer-facing relock (devops-nix
 docs/conventions.md, Relock), which `nix run .#relock` runs outside the shell
 (odoo_nix_cli.workspace.relock). Their workspace half is
 odoo_nix_cli.workspace.update.

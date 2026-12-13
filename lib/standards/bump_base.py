@@ -1,13 +1,13 @@
-"""Move every pin of python-devops-nix (standards-core) to one commit (core DESIGN.md §10.3).
+"""Move every pin of devops-nix (standards-core) to one commit (core DESIGN.md §10.3).
 
 odoo-nix reaches the core three ways, and ``checks.standards-core-pins`` requires them
 to name the same commit:
 
-- ``flake.lock``'s ``python-devops-nix`` node (flake.nix keeps
-  ``github:Avunu/python-devops-nix/release``; the lock carries the commit);
-- the ``standards-core @ git+https://github.com/Avunu/python-devops-nix@<sha>`` line
+- ``flake.lock``'s ``devops-nix`` node (flake.nix keeps
+  ``github:Avunu/devops-nix/release``; the lock carries the commit);
+- the ``standards-core @ git+https://github.com/Avunu/devops-nix@<sha>`` line
   of ``py/odoo_nix_tools/pyproject.toml``, which ``uv tool install`` resolves;
-- every ``Avunu/python-devops-nix/…@<sha>`` in ``.github/**`` (composite actions and
+- every ``Avunu/devops-nix/…@<sha>`` in ``.github/**`` (composite actions and
   reusable workflows), with the trailing version comment ``ci-pins`` requires.
 
     bump_base.py ROOT SHA COMMENT
@@ -23,7 +23,7 @@ import re
 import sys
 from pathlib import Path
 
-OWNER_REPO = "Avunu/python-devops-nix"
+OWNER_REPO = "Avunu/devops-nix"
 PYPROJECT = "py/odoo_nix_tools/pyproject.toml"
 _REV = re.compile(r"[0-9a-f]{40}")
 _URL = re.compile(
@@ -31,7 +31,7 @@ _URL = re.compile(
     + re.escape(OWNER_REPO)
     + r"@)[0-9a-f]{40}(#subdirectory=standards)"
 )
-# `uses: Avunu/python-devops-nix/<path>@<sha> # <comment>`; a commented-out line is left.
+# `uses: Avunu/devops-nix/<path>@<sha> # <comment>`; a commented-out line is left.
 _USES = re.compile(
     r"^(?P<head>(?!\s*#).*?(?<![A-Za-z0-9_.-])"
     + re.escape(OWNER_REPO)

@@ -21,7 +21,7 @@
 #   - logs: Odoo's records reach the journal as `<N>logger [db] message`,
 #     with their syslog priority on every line (tracebacks too), no
 #     asctime/pid, and the journal fields;
-#   - the units run under python-devops-nix's hardening baseline, and
+#   - the units run under devops-nix's hardening baseline, and
 #     odoo-init as the service user.
 #
 # Run: nix build .#checks.<system>.service-18   (needs KVM)

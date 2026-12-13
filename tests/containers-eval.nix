@@ -1,6 +1,6 @@
 # Evaluation-level assertions over the flake-parts module's container image
 # (modules/containers.nix): the name the image is built under, with and
-# without containers.registry, and the parts of its config python-devops-nix's
+# without containers.registry, and the parts of its config devops-nix's
 # docs/conventions.md (Containers) asks for: the OCI labels, a healthcheck, and the
 # User with and without containers.nonRoot, and the directories the image
 # makes writable. A consumer's flake is evaluated through lib.mkFlake and only
@@ -62,7 +62,7 @@ let
     builtins.filter (line: line != "") (map lib.trim (lib.splitString "\n" layer.fakeRootCommands));
 in
 {
-  # <registry>/<name>/odoo since 2.0.0 (python-devops-nix's
+  # <registry>/<name>/odoo since 2.0.0 (devops-nix's
   # <registry>/<name>/<role>).
   container-name = {
     expected = "acme/odoo";

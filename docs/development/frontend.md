@@ -6,7 +6,7 @@ tags: [javascript, node, pnpm, vite, assets]
 updated: 2026-10-29
 ---
 
-Odoo ships its own JavaScript ready for the browser, with OWL and no build step. It has no convention for package managers or bundlers. odoo-nix adds one, the same rule frappe-nix follows (python-devops-nix's [JavaScript conventions](https://github.com/Avunu/python-devops-nix/blob/main/docs/conventions.md#javascript)).
+Odoo ships its own JavaScript ready for the browser, with OWL and no build step. It has no convention for package managers or bundlers. odoo-nix adds one, the same rule frappe-nix follows (devops-nix's [JavaScript conventions](https://github.com/Avunu/devops-nix/blob/main/docs/conventions.md#javascript)).
 
 An addon with a `package.json` at its root is a JavaScript target. If that `package.json` has a `build` script, Nix runs it and deploys the result, so whatever Odoo serves comes from your own build. Use this for a custom frontend: a shopfloor-style single-page app, a widget written in TypeScript, or a library from npm bundled for an asset bundle.
 

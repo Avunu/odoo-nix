@@ -1,15 +1,15 @@
 # `nix run .#bump-base -- REV [COMMENT]` (core DESIGN.md §10.3): every pin of
-# python-devops-nix (standards-core) in odoo-nix's work tree, moved to one commit
+# devops-nix (standards-core) in odoo-nix's work tree, moved to one commit
 # at once, as checks.standards-core-pins requires:
 #
-#   1. flake.lock's python-devops-nix node, by `nix flake lock --override-input`
+#   1. flake.lock's devops-nix node, by `nix flake lock --override-input`
 #      (flake.nix keeps its url, the `release` branch; the lock records the commit);
 #   2. py/odoo_nix_tools/pyproject.toml's `standards-core @ git+…@<sha>` line and
-#      every `Avunu/python-devops-nix/…@<sha>` in .github/** (lib/standards/bump_base.py),
+#      every `Avunu/devops-nix/…@<sha>` in .github/** (lib/standards/bump_base.py),
 #      each `uses:` with COMMENT as its version comment (default: REV as given);
 #   3. the dev lock, py/odoo_nix_tools/uv.lock (`uv lock --upgrade-package standards-core`).
 #
-# REV is a 40-hex commit, or a tag or branch of github.com/Avunu/python-devops-nix
+# REV is a 40-hex commit, or a tag or branch of github.com/Avunu/devops-nix
 # (resolved with `git ls-remote`). Needs network; never runs in a check, though
 # checks.bump-base runs bump_base.py over a copy offline. nix is the caller's.
 { pkgs }:
@@ -34,9 +34,9 @@ pkgs.writeShellApplication {
       echo "$root is not odoo-nix's work tree (no py/odoo_nix_tools)" >&2
       exit 1
     }
-    url=https://github.com/Avunu/python-devops-nix
+    url=https://github.com/Avunu/devops-nix
     rev=$1
-    comment=''${2:-python-devops-nix $1}
+    comment=''${2:-devops-nix $1}
     if ! [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
       refs="$(git ls-remote "$url" "refs/tags/$rev" "refs/heads/$rev")"
       sha=""
@@ -51,10 +51,10 @@ pkgs.writeShellApplication {
       rev=$sha
     fi
     cd "$root"
-    nix flake lock --override-input python-devops-nix "github:Avunu/python-devops-nix/$rev"
+    nix flake lock --override-input devops-nix "github:Avunu/devops-nix/$rev"
     python3 -I ${./bump_base.py} "$root" "$rev" "$comment"
     export UV_PYTHON_DOWNLOADS=never
     uv lock --project py/odoo_nix_tools --upgrade-package standards-core
-    echo "python-devops-nix is at $rev: check with nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).standards-core-pins"
+    echo "devops-nix is at $rev: check with nix build .#checks.$(nix eval --raw --impure --expr builtins.currentSystem).standards-core-pins"
   '';
 }

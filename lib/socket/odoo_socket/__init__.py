@@ -41,7 +41,7 @@ refuses, so the connections they accept ignore TCP-level options.
 
 A socket left behind by an earlier process is replaced, as werkzeug does
 for its own unix sockets. Its mode is 0666: the directory around it, 0750
-and created by the module, is what keeps it private (python-devops-nix
+and created by the module, is what keeps it private (devops-nix
 docs/conventions.md, Unix sockets).
 
 Loaded by a ``.pth`` graft (``zzz-odoo-socket.pth``, lib/python.nix) in every

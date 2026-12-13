@@ -192,7 +192,7 @@ Evaluation stops at the first removed name it finds, with every removed name in 
 
 ### 7. Deploy the host with hardening on
 
-`services.odoo-nix.hardening.enable` is `true` by default. Every unit the module defines then runs under python-devops-nix's sandboxing baseline: `ProtectSystem=strict` with only the state directory writable, no capabilities, a syscall filter and the rest (see [Hardening](../production/nixos-service.md#hardening)). The VM tests run with it on, but a host may do something they do not:
+`services.odoo-nix.hardening.enable` is `true` by default. Every unit the module defines then runs under devops-nix's sandboxing baseline: `ProtectSystem=strict` with only the state directory writable, no capabilities, a syscall filter and the rest (see [Hardening](../production/nixos-service.md#hardening)). The VM tests run with it on, but a host may do something they do not:
 
 - **Watch the first start**: `journalctl -u odoo-init -u odoo-migrate -u odoo`. `odoo.service` requires `odoo-migrate.service`, so a migrate unit that the sandbox stops keeps Odoo down.
 - **A NixOS (nspawn) container** may not let a unit set up its mount namespace. The unit then fails with `226/NAMESPACE`.
@@ -203,7 +203,7 @@ Evaluation stops at the first removed name it finds, with every removed name in 
 
 With `containers.enable`, two defaults change, and each needs a step on the host that runs the image.
 
-**The name.** The image is `<REGISTRY>/<name>/odoo` now (python-devops-nix's `<REGISTRY>/<name>/<role>`). It was `<REGISTRY>/<name>-odoo`. `containers.roleImageNames`, which opted in through 1.x, is gone. Point whatever pushes, pulls or runs the image at the new name (a compose file, a Quadlet unit, a registry's retention rule, a CI push). Otherwise the host keeps running the last image it had under the old name.
+**The name.** The image is `<REGISTRY>/<name>/odoo` now (devops-nix's `<REGISTRY>/<name>/<role>`). It was `<REGISTRY>/<name>-odoo`. `containers.roleImageNames`, which opted in through 1.x, is gone. Point whatever pushes, pulls or runs the image at the new name (a compose file, a Quadlet unit, a registry's retention rule, a CI push). Otherwise the host keeps running the last image it had under the old name.
 
 **The user.** The image runs as `odoo`, uid 1000 and gid 1000 (`containers.nonRoot`, now `true`). A filestore volume that a 1.x image wrote is owned by root, and the new image cannot write to it. Before the first start of the 2.0 image, change its owner once:
 

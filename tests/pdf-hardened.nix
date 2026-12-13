@@ -1,6 +1,6 @@
 # A NixOS VM test for the sandbox of the units that render PDF reports: odoo.service
 # and odoo-migrate (modules/nixos.nix, odooHardening and webHardening). A unit with
-# their profile selection (python-devops-nix's chromium and jit profiles) and their
+# their profile selection (devops-nix's chromium and jit profiles) and their
 # SystemCallFilter (lib/pdf-hardening.nix) runs pdfkiln's wkhtmltopdf, and the file it
 # writes starts with %PDF. Odoo's own VM tests start Odoo but render no report, so this
 # is what shows the widened filter works on Odoo's PDF path. It runs no Odoo: the

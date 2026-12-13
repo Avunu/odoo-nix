@@ -53,7 +53,7 @@ On every entry the shell:
 - on btrfs, keeps a PostgreSQL data directory that does not exist yet off copy-on-write (see [Memory and disk](memory-and-disk.md));
 - refreshes the [editor integration](editors.md).
 
-The submodule checkout is `odoo-nix-sources enter`, from python-devops-nix's `lib.sources`. Its messages are `odoo-nix: …` lines on stderr.
+The submodule checkout is `odoo-nix-sources enter`, from devops-nix's `lib.sources`. Its messages are `odoo-nix: …` lines on stderr.
 
 ## A fresh clone
 

@@ -1,7 +1,7 @@
-"""odoo-nix's side of the devguard contract (python-devops-nix docs/conventions.md,
+"""odoo-nix's side of the devguard contract (devops-nix docs/conventions.md,
 "The core and the product's package").
 
-``lib.devguard.mkPackage`` (python-devops-nix) merges this tree with the core
+``lib.devguard.mkPackage`` (devops-nix) merges this tree with the core
 (``__init__``, ``_hook``, ``_settings``, ``_patch``, ``guards/egress``,
 ``guards/mail_stdlib``) into ``odoo_devguard`` and bakes ``_baked.json``. The
 core is loaded at interpreter start from ``zzz-odoo-devguard.pth`` inside the

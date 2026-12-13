@@ -6,7 +6,7 @@
 #   odooNix       the `odoo-nix` command (lib/standards/cli.nix)
 #   odooInit      odoo-init, which runs `odoo-nix sync` in-process (lib/init.nix)
 #
-# `coreRev` is the python-devops-nix input's rev (null for a `path:` input).
+# `coreRev` is the devops-nix input's rev (null for a `path:` input).
 {
   pkgs,
   base,

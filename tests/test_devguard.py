@@ -1,7 +1,7 @@
 """odoo-nix's side of odoo_devguard, without Odoo or a network.
 
 The core (the post-import hook, settings precedence, egress, the mail
-transport) is python-devops-nix's, and so are its tests (checks.devguard-core).
+transport) is devops-nix's, and so are its tests (checks.devguard-core).
 What is odoo-nix's is tested here: ``_product.py`` (the names, the defaults,
 the user error) and the Odoo-facing guards, against stand-in modules registered
 in ``sys.modules`` under the names the guards hook (the post-import hook fires
@@ -201,7 +201,7 @@ def reset_calls():
 class ProductTest(unittest.TestCase):
     def test_names(self):
         # The log prefix, the .pth bootstrap and the variables keep the names
-        # they had before the core moved to python-devops-nix.
+        # they had before the core moved to devops-nix.
         self.assertEqual(_settings.PACKAGE, "odoo_devguard")
         self.assertEqual(_settings.env_name("mail", "port"), "ODOO_DEVGUARD_MAIL_PORT")
         err = io.StringIO()

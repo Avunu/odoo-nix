@@ -41,6 +41,6 @@ A build assembled in the Nix store also records which build migrated the databas
 - **Rollback.** `--rollback` drops the database, recreates it with the same encoding and collation, and loads the snapshot. The filestore is left alone: attachments are content-addressed and only ever added. That is also why rollback does not use Odoo's own `exp_drop` (it deletes the filestore) or `restore_db` (it loads the new code against the restored old schema).
 - **An uninitialised database** is skipped with exit 0, or provisioned with `--provision-if-empty`.
 
-The snapshot steps are python-devops-nix's migrate flow, the same one frappe-nix runs. Their messages are `odoo-migrate(<DB>): …` lines, at their syslog priority under systemd, so a failed migration is visible in `journalctl -p err`.
+The snapshot steps are devops-nix's migrate flow, the same one frappe-nix runs. Their messages are `odoo-migrate(<DB>): …` lines, at their syslog priority under systemd, so a failed migration is visible in `journalctl -p err`.
 
 On a server, `odoo-migrate.service` runs this before every start of Odoo: see [Migrations on deploy](../production/operations.md#migrations-on-deploy).

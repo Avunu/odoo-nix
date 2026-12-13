@@ -2,7 +2,7 @@
 # odoo-nix exports them (flake.lib.overrides): `<package> { pkgs }` is a
 # pyproject-nix overlay (final: prev: { ... }).
 #
-# Every one but libsass is python-devops-nix's (lib.python.packageOverrides):
+# Every one but libsass is devops-nix's (lib.python.packageOverrides):
 # the fixes frappe-nix and odoo-nix share, which lib/python.nix already
 # applies to every project. They stay here for a flake that builds its own
 # package set. libsass is odoo-nix's alone.

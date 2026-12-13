@@ -1,7 +1,7 @@
 # Secrets for an odoo-nix project: agenix for the ciphertext, agenix-shell for
 # the dev shell, one declaration serving both, and the deployment host too.
 #
-# The module is python-devops-nix's `lib.secrets.mkModule` (docs/library.md,
+# The module is devops-nix's `lib.secrets.mkModule` (docs/library.md,
 # Secrets and backups), shared with frappe-nix: the option tree at `odoo-nix.secrets`, agenix-shell
 # wired to it, and the secret set as `flake.lib.secrets`. modules/devenv.nix
 # builds the dev-shell side from it (`lib.secrets.tools`).
@@ -11,7 +11,7 @@
 # (`services.odoo-nix.environmentFiles`).
 { inputs, ... }:
 let
-  inherit (inputs.python-devops-nix.lib) secrets;
+  inherit (inputs.devops-nix.lib) secrets;
 in
 {
   imports = [

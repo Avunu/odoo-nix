@@ -2,7 +2,7 @@ name: odoo-release
 
 # The develop+series release flow of an addon repository (py/odoo_nix_tools/DESIGN.md §2.2,
 # §6.4; core DESIGN.md §8.2), reusable. After a merge to the integration branch,
-# python-devops-nix's standards-release-ff (`bump: true`) runs:
+# devops-nix's standards-release-ff (`bump: true`) runs:
 #
 # 1. `odoo-nix ci bump --base origin/<series> --push`: each addon whose code changed since
 #    the series branch gets its next `<series>.x.y.z` from the conventional commits that
@@ -87,10 +87,10 @@ jobs:
       # This job holds the CI App's key, so nothing it installs is resolved at run time:
       # odoo-nix-tools from Avunu/odoo-nix alone, at the full revision the checkout's
       # flake.lock pins, every dependency from that revision's py/odoo_nix_tools/uv.lock by hash
-      # and as a wheel, standards-core from Avunu/python-devops-nix at the revision that lock
+      # and as a wheel, standards-core from Avunu/devops-nix at the revision that lock
       # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
       # App's token is minted.
-      - uses: Avunu/python-devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+      - uses: Avunu/devops-nix/.github/actions/standards-install@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -100,7 +100,7 @@ jobs:
           hardened: "true"
           source: Avunu/odoo-nix
           project: py/odoo_nix_tools
-          git-sources: Avunu/python-devops-nix
+          git-sources: Avunu/devops-nix
 
       - name: The series branch is the checkout's series
         env:
@@ -137,7 +137,7 @@ jobs:
 
       # The push authenticates with the App's token through a header given to the
       # action's git commands only (nothing is written to .git/config).
-      - uses: Avunu/python-devops-nix/.github/actions/standards-release-ff@48526492da9f629e286a1119100734cfe40c4fed # python-devops-nix v1.10.0
+      - uses: Avunu/devops-nix/.github/actions/standards-release-ff@48526492da9f629e286a1119100734cfe40c4fed # devops-nix v1.10.0
         with:
           cli: odoo-nix
           release-branch: ${{ inputs.release-branch }}

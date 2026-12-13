@@ -1,8 +1,8 @@
-# odoo-nix-tools (py/odoo_nix_tools), with standards-core from python-devops-nix
+# odoo-nix-tools (py/odoo_nix_tools), with standards-core from devops-nix
 # (its DESIGN.md §10.3). Called with <python>Packages.callPackage: flake.nix builds
 # it on python3, and on python311 (the core's floor) for checks.standards-unit.
 #
-# `base` is python-devops-nix's lib; `coreRev` is the python-devops-nix input's
+# `base` is devops-nix's lib; `coreRev` is the devops-nix input's
 # rev, written into standards-core's _source.json for the version-skew row (null
 # when the input has none, as a `path:` override in development).
 #

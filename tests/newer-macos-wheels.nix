@@ -1,4 +1,4 @@
-# Which file a locked package is installed from on a Mac (python-devops-nix's
+# Which file a locked package is installed from on a Mac (devops-nix's
 # lib.python.newerMacosWheels, composed in lib/python.nix): a wheel for a newer
 # macOS than nixpkgs' SDK where the lock has no wheel the SDK takes, rather than
 # the sdist; anything the SDK takes, or anything off a Mac, as uv2nix chose it.
@@ -24,7 +24,7 @@ let
       workspaceRoot = ./fixtures/newer-macos-wheels;
       projectName = "odoo-nix-newer-macos-wheels";
       inherit (inputs) pyproject-nix pyproject-build-systems uv2nix;
-      pythonLib = inputs.python-devops-nix.lib.python;
+      pythonLib = inputs.devops-nix.lib.python;
     }).pythonSet;
 
   # The file a package's src fetches, by its name.

@@ -205,7 +205,7 @@ jobs:
           diagnostic-endpoint: ""
           use-flakehub: false
 
-      # The shell's ports are a base plus an offset hashed from the project's name (python-devops-nix
+      # The shell's ports are a base plus an offset hashed from the project's name (devops-nix
       # docs/conventions.md, Ports), so every job of one project asks for the same ones. Jobs that
       # run side by side on one self-hosted host (a Dependabot burst opens a pull request each) then
       # meet on them: the second Odoo dies with "Port 10315 is in use by another program" before

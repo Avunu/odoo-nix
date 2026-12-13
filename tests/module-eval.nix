@@ -3,7 +3,7 @@
 # booting anything. Same `pairs` shape as eval.nix; flake.nix turns each into
 # a named check (lib.checks.mk's `eval`).
 #
-# Mostly the contracts shared with frappe-nix through python-devops-nix
+# Mostly the contracts shared with frappe-nix through devops-nix
 # (docs/library.md, Production): the journald vocabulary (APP_SERVICE/APP_SITE on every
 # unit, SyslogIdentifier=odoo-<role>, roles from lib.journald.roles), the
 # hardening baseline on every unit odoo-nix defines, init as the service user
@@ -12,7 +12,7 @@
 # service-<major>) assert the same on a running system.
 {
   pkgs,
-  # inputs.python-devops-nix.lib
+  # inputs.devops-nix.lib
   base,
   odooModule,
 }:
@@ -265,7 +265,7 @@ in
       nginx = fields multi "nginx";
     };
   };
-  # SyslogIdentifier=odoo-<role> (python-devops-nix docs/conventions.md, Journald vocabulary).
+  # SyslogIdentifier=odoo-<role> (devops-nix docs/conventions.md, Journald vocabulary).
   service-syslog-identifiers = {
     expected = {
       odoo = "odoo-web";
@@ -275,7 +275,7 @@ in
     actual = lib.genAttrs odooUnits (u: (sc pinned u).SyslogIdentifier);
   };
 
-  # Every role a unit carries is one of python-devops-nix's written list --
+  # Every role a unit carries is one of devops-nix's written list --
   # the same assertion frappe-nix's tests/logging-fields.nix makes -- and the
   # identifier is the product's prefix and that role.
   service-log-roles = {
@@ -312,7 +312,7 @@ in
     };
   };
 
-  # python-devops-nix's sandboxing baseline on every unit odoo-nix defines,
+  # devops-nix's sandboxing baseline on every unit odoo-nix defines,
   # with no UMask anywhere (odoo-nix#51: nginx reads the filestore through
   # the group), the state directory writable, and W+X memory only where Odoo
   # runs (Chromium for PDF reports, rtlcss). odoo and odoo-migrate run the
@@ -423,7 +423,7 @@ in
     };
   };
 
-  # Production secrets (python-devops-nix docs/conventions.md): init runs as the service user, and
+  # Production secrets (devops-nix docs/conventions.md): init runs as the service user, and
   # the secret files reach it through LoadCredential, not by reading them.
   service-init-credentials = {
     expected = {
@@ -520,7 +520,7 @@ in
     };
   };
 
-  # The migrate.* options: python-devops-nix's four, with their defaults,
+  # The migrate.* options: devops-nix's four, with their defaults,
   # beside odoo-nix's own full and timeout.
   service-migrate-options = {
     expected = {
