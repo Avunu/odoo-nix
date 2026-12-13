@@ -70,6 +70,30 @@
         "type": "github"
       }
     },
+    "devops-nix": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796243891,
+        "narHash": "sha256-w0yuV6SL8/UIITakW6GdzMThMIUucivRv9pWC4arZf4=",
+        "owner": "Avunu",
+        "repo": "devops-nix",
+        "rev": "48526492da9f629e286a1119100734cfe40c4fed",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Avunu",
+        "ref": "release",
+        "repo": "devops-nix",
+        "type": "github"
+      }
+    },
     "flake-compat": {
       "flake": false,
       "locked": {
@@ -437,11 +461,11 @@
     "ocb-19": {
       "flake": false,
       "locked": {
-        "lastModified": 1796859054,
-        "narHash": "sha256-RJAl6LUANpciVEKAPlWQzPxCb19m+ySwwbKBpax/Hq0=",
+        "lastModified": 1797118230,
+        "narHash": "sha256-6fmbTXV3eZvfFoQJkwFSFlfY/bk93JYW4IpMypTKbEg=",
         "owner": "OCA",
         "repo": "OCB",
-        "rev": "eda0aa485e29c0de5bc711821c6f02b263f0fb38",
+        "rev": "2b969aa3f4a77dedc0079d875c6dc3af56140658",
         "type": "github"
       },
       "original": {
@@ -454,11 +478,11 @@
     "ocb-20": {
       "flake": false,
       "locked": {
-        "lastModified": 1796859043,
-        "narHash": "sha256-XQEV+22UdcAEhrpnmGZ7r9E45UOxQDquPKannudkGRM=",
+        "lastModified": 1797118219,
+        "narHash": "sha256-JQUHYAG6RSSSZwjt2I079JiKVlsuXfFrnxzVdBU90RA=",
         "owner": "OCA",
         "repo": "OCB",
-        "rev": "c8afa1a4cfcb008db24332ad51a149b85e9abdc0",
+        "rev": "7ec93836ea521382538fe58f97a3d2afa335f017",
         "type": "github"
       },
       "original": {
@@ -564,34 +588,11 @@
         "type": "github"
       }
     },
-    "devops-nix": {
-      "inputs": {
-        "flake-parts": [
-          "flake-parts"
-        ],
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796243891,
-        "narHash": "sha256-w0yuV6SL8/UIITakW6GdzMThMIUucivRv9pWC4arZf4=",
-        "owner": "Avunu",
-        "repo": "devops-nix",
-        "rev": "48526492da9f629e286a1119100734cfe40c4fed",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Avunu",
-        "ref": "release",
-        "repo": "devops-nix",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
         "agenix-shell": "agenix-shell",
         "devenv": "devenv",
+        "devops-nix": "devops-nix",
         "flake-parts": "flake-parts_2",
         "nix2container": "nix2container",
         "nixpkgs": "nixpkgs_2",
@@ -603,7 +604,6 @@
         "pnpm2nix": "pnpm2nix",
         "pyproject-build-systems": "pyproject-build-systems",
         "pyproject-nix": "pyproject-nix",
-        "devops-nix": "devops-nix",
         "uv2nix": "uv2nix"
       }
     },
