@@ -76,8 +76,8 @@ jobs:
             find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 ! -type l -exec chmod -R u+w {} +
           fi
 
-      # A project's flake takes more than a GitHub-hosted runner has free: Nix clones each
-      # submodule's full history itself (OCB's alone is many GiB), then builds the shell.
+      # A project's flake takes more than a GitHub-hosted runner has free: the submodules (OCB's
+      # history alone is many GiB) and the shell's builds need the room, so this step runs first.
       - if: runner.environment == 'github-hosted'
         name: Free disk space on the GitHub-hosted runner
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache
@@ -181,8 +181,9 @@ jobs:
           export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
           echo "::add-mask::$GIT_CONFIG_VALUE_0"
           git submodule sync --recursive
-          # A hosted runner starts empty each time and only needs the files: history here would
-          # sit beside the copy Nix clones. A self-hosted runner keeps its clones between jobs.
+          # A hosted runner starts empty each time and only needs the files: the Nix build reads
+          # these checkouts (the marker step below), so their history would sit unused. A
+          # self-hosted runner keeps its clones between jobs.
           depth=()
           if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
             depth=(--depth 1)
@@ -192,6 +193,18 @@ jobs:
               echo "::error::a submodule could not be fetched with GITHUB_TOKEN, which reads this repository and public ones only: for a private submodule, pass ci.submodule-app (an App with Contents read only, never the CI App, installed on that submodule's repository)"
             fi
             exit 1
+          fi
+
+      # Nix reads a clean git tree's submodules by fetching each one again from its URL, with
+      # every ref, before it evaluates the flake: on a hosted runner that is each submodule over
+      # the network a second time. A staged file makes the tree dirty, and then Nix reads the
+      # working tree, submodule checkouts included, without fetching them.
+      - name: Mark the tree dirty so Nix reads the submodules already checked out
+        run: |
+          set -euo pipefail
+          if [ -f .gitmodules ]; then
+            : > .odoo-nix-ci-submodules
+            git add -- .odoo-nix-ci-submodules
           fi
 
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
