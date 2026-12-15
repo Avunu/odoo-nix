@@ -44,7 +44,7 @@ lib/
   journald.nix               # grafts it into every environment
   devwatch/odoo_devwatch/    # the autoreload watcher's filter (ODOO_NIX_WATCH_EXCLUDE[_IF_COVERED]); dev environments only
   devwatch.nix               # grafts it into the dev and test environments
-  odoo-ls.nix, odoo-ls-Cargo.lock  # odoo-ls, with a vendored lock (upstream commits none)
+  odoo-ls.nix, odoo-ls-Cargo.lock, odoo-ls-git-hashes.nix  # odoo-ls, with a vendored lock and its generated git hashes (upstream commits none)
   overrides.nix              # lib.overrides
   build-deps.nix             # odoo-nix-build-deps
   shell-tools.nix            # odoo-nix-sources, -bootstrap, -repair, -db-nocow, -banner
@@ -87,6 +87,7 @@ nix build -L .#checks.x86_64-linux.<NAME>        # one check
 | `scaffold`, `odoo-init-unit` | `odoo-init` offline: every flag and exit code, and its pieces. |
 | `odoo-module-cli`, `odoo-module-unit` | `odoo module add`, `add-bundle` and `remove` offline, and their pieces. |
 | `relock`, `relock-stale-lock` | A project's `nix run .#relock` offline over a stale lock, and that it evaluates where the dev shell does not. |
+| `relock-odoo-ls-hashes` | `tests/relock-odoo-ls-hashes.py`: the hashes file it writes for a lock, and its refusals, with a fake `nix` standing in for the fetch, offline. |
 | `sources`, `bootstrap`, `bootstrap-lock-*`, `repair` | Shell entry's submodule checkout, the fresh-clone bootstrap, and settling submodules Nix cannot read. |
 | `db-nocow` | The btrfs NOCOW handling (Linux). |
 | `secrets-*`, `restore-*`, `settings-*`, `rename-*`, `identity-*`, `ports-*`, `mailpit-*`, `watch-*`, `ci-mode`, `tree`, `python-default-*`, `container-name*` | The flake-parts module's options, evaluated. |
@@ -117,12 +118,14 @@ git add tests/fixtures/*/uv.lock tests/fixtures/*/pyproject.toml
 
 It runs `uv lock` in each fixture with the series' interpreter, then syncs the build-dependency block, with the same code a project's `odoo project relock` locks with (`lib/odoo_nix_cli/workspace/lock.py`), including the lock-time shadow of the store path, except that any failed step fails it. It is odoo-nix's own: a project re-locks with [`odoo project relock` or its own `nix run .#relock`](../development/locks.md#re-locking-a-project).
 
-odoo-ls does not commit a `Cargo.lock` upstream, so odoo-nix vendors one at `lib/odoo-ls-Cargo.lock`. A bump of `odoo-ls-src` needs it refreshed, or `nix build .#odoo-ls` fails:
+odoo-ls does not commit a `Cargo.lock` upstream, so odoo-nix vendors one at `lib/odoo-ls-Cargo.lock`. A bump of `odoo-ls-src` needs it refreshed, or `nix build .#odoo-ls` fails. The same command regenerates `lib/odoo-ls-git-hashes.nix`, the hashes of the git commits that lock pins, so nothing is copied by hand:
 
 ```bash
 nix run .#relock-odoo-ls
-git add lib/odoo-ls-Cargo.lock
+git add lib/odoo-ls-Cargo.lock lib/odoo-ls-git-hashes.nix
 ```
+
+If the lock was changed some other way, `nix run .#relock-odoo-ls -- --hashes-only` rewrites only the hashes.
 
 The standards fixtures' tool locks (`tests/fixtures/standards-locks/`) and the fixture data odoo-nix-tools ships are refreshed together, and every devops-nix pin moves at once:
 
