@@ -70,7 +70,7 @@ jobs:
           determinate: false
 
       # After the installer: the action appends to NIX_CONFIG for the steps after it.
-      - uses: Avunu/devops-nix/.github/actions/nix-cache@fd72de27e69b04ff0fabbfa0a822a7dcf332f36f # main (no release yet)
+      - uses: Avunu/devops-nix/.github/actions/nix-cache@7f712e542638423936b1e1964c704f30e6e52456 # main (no release yet)
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ vars.NIX_CACHE_KEY }}
@@ -97,7 +97,7 @@ jobs:
           sort -u -o "$out" "$out"
           echo "$(wc -l < "$out") paths"
 
-      - uses: Avunu/devops-nix/.github/actions/nix-cache@fd72de27e69b04ff0fabbfa0a822a7dcf332f36f # main (no release yet)
+      - uses: Avunu/devops-nix/.github/actions/nix-cache@7f712e542638423936b1e1964c704f30e6e52456 # main (no release yet)
         with:
           push: ${{ runner.temp }}/out-paths
           url: ${{ secrets.NIX_CACHE_URL }}

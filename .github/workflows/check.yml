@@ -98,7 +98,7 @@ jobs:
       # NIX_CACHE_AUDIENCE variable is set. Its URL is a secret, empty on a fork's pull
       # request, which then reads cache.nixos.org alone.
       - if: vars.NIX_CACHE_AUDIENCE != ''
-        uses: Avunu/devops-nix/.github/actions/nix-cache@fd72de27e69b04ff0fabbfa0a822a7dcf332f36f # main (no release yet)
+        uses: Avunu/devops-nix/.github/actions/nix-cache@7f712e542638423936b1e1964c704f30e6e52456 # main (no release yet)
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ vars.NIX_CACHE_KEY }}
