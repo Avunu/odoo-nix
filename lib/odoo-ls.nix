@@ -4,10 +4,16 @@
 # cargo into it for the build/check phases; CARGO_TARGET_DIR stays at the repo
 # root, so cargoInstallHook finds the built binary regardless). Cargo.lock isn't
 # committed upstream (gitignored there), so odoo-nix vendors its own alongside
-# this file; its two git-sourced dependency groups (ruff_* pinned to
-# astral-sh/ruff, lsp-server pinned to rust-analyzer) are fetched via
-# allowBuiltinFetchGit, content-addressed by the lockfile's own pinned commit
-# SHAs -- no manually-maintained per-crate output hashes to keep in sync.
+# this file. Its three git-sourced dependency groups (ruff_* pinned to
+# astral-sh/ruff, lsp-server pinned to rust-analyzer, the oxc crates pinned to
+# oxc-project/oxc) are fetched at the exact
+# commits the lockfile pins, as fixed-output derivations checked against the
+# hashes in cargoLock.outputHashes below. This avoids the full ref-list fetch
+# that allowBuiltinFetchGit (allRefs) needed whenever Nix's git cache lacked
+# the rev, such as on a fresh CI runner. Update a hash whenever a relock changes
+# one of its git revs (an odoo-ls-src bump alone does not, since the vendored
+# lock pins the revs): the build then fails with a hash mismatch that prints the
+# new value.
 #
 # In LSP-server mode (what every editor spawns) odoo-ls looks for
 # typeshed/{stdlib,stubs} and additional_stubs next to its own executable,
@@ -58,7 +64,17 @@ pkgs.rustPlatform.buildRustPackage {
 
   cargoLock = {
     lockFile = ./odoo-ls-Cargo.lock;
-    allowBuiltinFetchGit = true;
+    # importCargoLock keys these by "<name>-<version>" of one package from the
+    # git repository, then maps the hash to the commit. Every crate that shares
+    # a rev uses the one entry.
+    outputHashes = {
+      # astral-sh/ruff tag 0.15.0, rev ce5f7b6 (all ruff_* crates)
+      "ruff_python_ast-0.0.0" = "sha256-Q3xujVNv5i3mgdsjnvgTiPoKmK9aeSgz+2IoVrNur4k=";
+      # rust-analyzer tag 2025-08-04, rev 8d75311 (lsp-server)
+      "lsp-server-0.7.8" = "sha256-M+bLCsYRYA7iudlZkeOf+Azm/1TUvihIq51OKia6KJ8=";
+      # oxc-project/oxc tag crates_v0.127.0, rev 161d6b5 (all oxc crates)
+      "oxc-0.127.0" = "sha256-1FQWDHE/g3QSP0wou6ACDuJrpH+e6QV8qIGO6S0fr3M=";
+    };
   };
 
   # Cargo.lock isn't committed upstream at all (gitignored there), so

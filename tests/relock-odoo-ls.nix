@@ -37,8 +37,8 @@ pkgs.writeShellApplication {
     cp "$work/server/Cargo.lock" "$root/lib/odoo-ls-Cargo.lock"
 
     echo "Done. Review and commit lib/odoo-ls-Cargo.lock."
-    echo "If lib/odoo-ls.nix pins output hashes for its git dependencies (it"
-    echo "currently uses allowBuiltinFetchGit instead, so this should not be"
-    echo "necessary), refresh those too."
+    echo "If a git rev in the new lockfile changed, also update the matching"
+    echo "cargoLock.outputHashes entry in lib/odoo-ls.nix: nix build .#odoo-ls"
+    echo "fails with a hash mismatch that prints the new value."
   '';
 }
