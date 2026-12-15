@@ -74,6 +74,12 @@ private-key = "EXAMPLE_CI_PRIVATE_KEY"
 app-id = "EXAMPLE_SUBMODULE_APP_ID"
 private-key = "EXAMPLE_SUBMODULE_PRIVATE_KEY"
 
+# The niks3 cache: the test gate reads it, ci.yml's cache job pushes to it.
+[ci.nix-cache]
+audience = "NIX_CACHE_AUDIENCE"
+key = "NIX_CACHE_KEY"
+url = "NIX_CACHE_URL"
+
 [repo-policy]
 enable = true
 release-bypass = "integration:123"

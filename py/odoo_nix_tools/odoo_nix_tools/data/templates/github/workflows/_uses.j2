@@ -27,19 +27,38 @@
       submodule-client-id: {{ "${{ vars." ~ app["app-id"] ~ " }}" }}
 {% endif %}
 {% endmacro %}
-{# The `secrets:` block: the CI App's key with `main`, the submodule App's with `submodule`. #}
-{% macro secret_block(main=true, submodule=false) %}
+{# The project's niks3 cache (ci.nix-cache), when its audience and URL are named: its
+   audience variable as `niks3:<audience>` (empty while the variable is unset) and its key
+   variable, if named. #}
+{% macro nix_cache_on() %}{{ "on" if (cfg.ci.get("nix-cache") or {}).get("audience") and (cfg.ci.get("nix-cache") or {}).get("url") else "" }}{% endmacro %}
+{% macro nix_cache_with() %}
+{% set nc = cfg.ci.get("nix-cache") or {} %}
+{% if nix_cache_on() %}
+      nix-cache: {{ "${{ vars." ~ nc["audience"] ~ " && format('niks3:{0}', vars." ~ nc["audience"] ~ ") || '' }}" }}
+{% if nc.get("key") %}
+      nix-cache-key: {{ "${{ vars." ~ nc["key"] ~ " }}" }}
+{% endif %}
+{% endif %}
+{% endmacro %}
+{# The `secrets:` block: the CI App's key with `main`, the submodule App's with `submodule`,
+   the niks3 cache's URL with `cache`. #}
+{% macro secret_block(main=true, submodule=false, cache=false) %}
 {% set app = cfg.ci["github-app"] %}
 {% set sub = cfg.ci.get("submodule-app") or {} %}
+{% set nc = cfg.ci.get("nix-cache") or {} %}
 {% set with_main = main and app["private-key"] %}
 {% set with_sub = submodule and sub.get("private-key") %}
-{% if with_main or with_sub %}
+{% set with_cache = cache and nix_cache_on() %}
+{% if with_main or with_sub or with_cache %}
     secrets:
 {% if with_main %}
       APP_PRIVATE_KEY: {{ "${{ secrets." ~ app["private-key"] ~ " }}" }}
 {% endif %}
 {% if with_sub %}
       SUBMODULE_PRIVATE_KEY: {{ "${{ secrets." ~ sub["private-key"] ~ " }}" }}
+{% endif %}
+{% if with_cache %}
+      NIX_CACHE_URL: {{ "${{ secrets." ~ nc["url"] ~ " }}" }}
 {% endif %}
 {% endif %}
 {% endmacro %}

@@ -33,6 +33,7 @@
         "ci.runs-on",
         "ci.test-timeout-minutes",
         "ci.submodule-app",
+        "ci.nix-cache",
         "ci.schedules"
       ]
     },

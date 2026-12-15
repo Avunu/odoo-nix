@@ -477,6 +477,35 @@
                 "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
               }
             }
+          },
+          "nix-cache": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "audience",
+              "key",
+              "url"
+            ],
+            "default": {
+              "audience": "",
+              "key": "",
+              "url": ""
+            },
+            "description": "The project's niks3 binary cache: the test gate reads it, and ci.yml's cache job pushes the test gate's shell to it on the integration branch's push and schedule, with the job's OIDC token (id-token: write). audience and key name Actions variables (the cache's OIDC audience, its public key), url a secret (the cache's URL, its read credential); names, never values. \"\" means none; key may be \"\" when the flake's nixConfig lists the key.",
+            "properties": {
+              "audience": {
+                "type": "string",
+                "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
+              }
+            }
           }
         }
       },

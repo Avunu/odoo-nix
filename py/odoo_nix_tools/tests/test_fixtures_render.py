@@ -155,10 +155,41 @@ class Matrix(SyncCase):
         self.assertNotIn("client-id", test["with"])
         self.assertEqual(
             test["secrets"],
-            {"SUBMODULE_PRIVATE_KEY": "${{ secrets.EXAMPLE_SUBMODULE_PRIVATE_KEY }}"},
+            {
+                "SUBMODULE_PRIVATE_KEY": "${{ secrets.EXAMPLE_SUBMODULE_PRIVATE_KEY }}",
+                "NIX_CACHE_URL": "${{ secrets.NIX_CACHE_URL }}",
+            },
         )
         self.assertNotIn(
             "EXAMPLE_CI_PRIVATE_KEY", (root / ".github/workflows/ci.yml").read_text()
+        )
+        # ci.nix-cache: the test gate reads the cache and asks for no OIDC token; the
+        # cache job, after the gates, pushes on the integration branch's push and schedule.
+        cache_in = {
+            "nix-cache": "${{ vars.NIX_CACHE_AUDIENCE && format('niks3:{0}', "
+            "vars.NIX_CACHE_AUDIENCE) || '' }}",
+            "nix-cache-key": "${{ vars.NIX_CACHE_KEY }}",
+        }
+        self.assertLessEqual(cache_in.items(), test["with"].items())
+        self.assertEqual(test["permissions"], {"contents": "read"})
+        cache = ci["jobs"]["cache"]
+        self.assertEqual(cache["needs"], ["lint", "test"])
+        self.assertEqual(
+            cache["if"],
+            "${{ github.event_name == 'push' || github.event_name == 'schedule' }}",
+        )
+        self.assertEqual(
+            cache["permissions"], {"contents": "read", "id-token": "write"}
+        )
+        self.assertIn("/odoo-cache.yml@", cache["uses"])
+        self.assertLessEqual(cache_in.items(), cache["with"].items())
+        self.assertEqual(cache["with"]["integration-branch"], "develop")
+        self.assertEqual(
+            cache["secrets"],
+            {
+                "SUBMODULE_PRIVATE_KEY": "${{ secrets.EXAMPLE_SUBMODULE_PRIVATE_KEY }}",
+                "NIX_CACHE_URL": "${{ secrets.NIX_CACHE_URL }}",
+            },
         )
         deps = yaml.safe_load((root / ".github/workflows/deps.yml").read_text())
         self.assertEqual(
@@ -216,6 +247,10 @@ class Matrix(SyncCase):
         self.assertNotIn("client-id", deps["jobs"]["deps"]["with"])
         ci = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
         self.assertEqual(ci[True]["push"]["branches"], ["main"])
+        # No ci.nix-cache: no cache job, and the test gate passes no cache.
+        self.assertNotIn("cache", ci["jobs"])
+        self.assertNotIn("nix-cache", ci["jobs"]["test"]["with"])
+        self.assertNotIn("NIX_CACHE_URL", ci["jobs"]["test"].get("secrets", {}))
 
     def test_dependabot_branches_and_local_region(self) -> None:
         root = self.synced("standards-addons", "recommended")
