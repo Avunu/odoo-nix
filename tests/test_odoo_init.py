@@ -503,6 +503,16 @@ class OcaTest(unittest.TestCase):
         self.assertEqual(oca.repo_slug("https://h/o/r/"), "r")
         self.assertEqual(oca.repo_slug("git@h:o/r.git"), "r")
 
+    def test_third_party_repo_urls(self):
+        catalog = [
+            {"repo": "x", "module": "m", "url": "https://github.com/o/theirs.git"},
+            {"repo": "r-a", "module": "a"},
+        ]
+        self.assertEqual(oca.repo_url("x", catalog), "https://github.com/o/theirs.git")
+        self.assertEqual(oca.repo_url("r-a", catalog), "https://github.com/OCA/r-a.git")
+        self.assertEqual(oca.github_slug(catalog[0]), "o/theirs")
+        self.assertEqual(oca.github_slug(catalog[1]), "OCA/r-a")
+
     def test_scan_modules(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d, "repo")
@@ -512,6 +522,30 @@ class OcaTest(unittest.TestCase):
             self.assertEqual(oca.scan_modules(root), ["m1"])
             (root / "__manifest__.py").write_text("{}")
             self.assertEqual(oca.scan_modules(root), ["m1", "repo"])
+
+    def test_shipped_third_party_repos(self):
+        catalog = oca.load_catalog(DATA / "oca-modules.json")
+        listed = {}
+        for line in (DATA / "third-party-repos.txt").read_text().splitlines():
+            if line.strip() and not line.startswith("#"):
+                name, url = line.split("\t")
+                listed[name] = url
+        self.assertEqual(listed["muk-it"], "https://github.com/muk-it/odoo-modules.git")
+        self.assertEqual(listed["deltatech"], "https://github.com/dhongu/deltatech.git")
+        self.assertNotIn("shopfloor-app-addons", listed)
+        for name, url in listed.items():
+            self.assertEqual(oca.repo_url(name, catalog), url, name)
+        # Every URL-carrying record belongs to a listed repo, and no OCA repo
+        # shares a name with one.
+        for m in catalog:
+            if m.get("url"):
+                self.assertEqual(listed.get(m["repo"]), m["url"], m["module"])
+            else:
+                self.assertNotIn(m["repo"], listed)
+        self.assertEqual(
+            oca.resolve_repos(catalog, "18.0", ["muk_web_theme", "deltatech"]),
+            ["deltatech", "muk-it"],
+        )
 
     def test_shipped_data(self):
         catalog = oca.load_catalog(DATA / "oca-modules.json")

@@ -22,6 +22,13 @@ from odoo_nix_tools.product import PRODUCT
 from standards_core.commands import policy as core_policy
 from support import SyncCase, TempRepos, git, need_root, run_cli
 
+try:  # standards-core's rolling channel (devops-nix > 1.13): a major is a plain feat!
+    from standards_core.product import Renamed as _Renamed  # noqa: F401
+
+    ROLLING = True
+except ImportError:
+    ROLLING = False
+
 
 class CommittedArgv(TempRepos):
     def test_linked_or_path(self) -> None:
@@ -190,12 +197,18 @@ class MajorFree(TempRepos):
     def test_bang_title_and_commit(self) -> None:
         self.commit("feat!: rename")
         code, out = self.check("feat(devenv)!: rename")
+        if ROLLING:
+            self.assertEqual(code, 0, out)
+            return
         self.assertEqual(code, 1, out)
         self.assertEqual(out.count("`!` marks a major bump"), 2, out)
 
     def test_breaking_footer(self) -> None:
         self.commit("feat: rename\n\nBREAKING CHANGE: the old name is gone")
         code, out = self.check("feat: rename")
+        if ROLLING:
+            self.assertEqual(code, 0, out)
+            return
         self.assertEqual(code, 1, out)
         self.assertIn("BREAKING CHANGE", out)
 
