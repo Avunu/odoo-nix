@@ -68,7 +68,7 @@ class OdooProduct:
 
     def _oca_item(self, m: Mapping[str, Any]) -> Item:
         installable = m.get("installable") is True
-        url = f"https://github.com/OCA/{m['repo']}/tree/{self.series}/{m['module']}"
+        url = f"https://github.com/{oca.github_slug(dict(m))}/tree/{self.series}/{m['module']}"
         return Item(
             id=m["module"],
             title=_one_line(m.get("name")) or m["module"],
@@ -308,7 +308,8 @@ class OdooProduct:
     def _oca_readme(self, item: Item) -> str:
         """The module's readme fragments (OCA's readme/*.md, else .rst), from
         GitHub."""
-        base = f"https://raw.githubusercontent.com/OCA/{item.group}/{self.series}/{item.id}/readme"
+        record = self.by_module.get(item.id, {"repo": item.group})
+        base = f"https://raw.githubusercontent.com/{oca.github_slug(record)}/{self.series}/{item.id}/readme"
         parts = []
         for fragment in README_FRAGMENTS:
             for ext in ("md", "rst"):

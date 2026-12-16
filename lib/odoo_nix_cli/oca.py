@@ -35,8 +35,21 @@ def in_series(catalog: Catalog, series: str) -> Catalog:
     return [m for m in catalog if str(m.get("version", "")).startswith(prefix)]
 
 
-def repo_url(repo: str) -> str:
+def repo_url(repo: str, catalog: Catalog | None = None) -> str:
+    """The git URL of REPO: OCA's unless CATALOG records a ``url`` for it, as it
+    does for the third-party repositories of data/third-party-repos.txt."""
+    for m in catalog or ():
+        if m["repo"] == repo and m.get("url"):
+            return str(m["url"])
     return f"https://github.com/OCA/{repo}.git"
+
+
+def github_slug(record: dict[str, Any]) -> str:
+    """The ``owner/repo`` on GitHub of a catalog RECORD's repository."""
+    url = str(record.get("url") or "")
+    if not url:
+        return f"OCA/{record['repo']}"
+    return url.removesuffix(".git").split("github.com/", 1)[-1]
 
 
 def resolve_repos(catalog: Catalog, series: str, seeds: Iterable[str]) -> list[str]:

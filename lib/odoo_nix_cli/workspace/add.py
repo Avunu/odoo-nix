@@ -71,7 +71,7 @@ def add_oca_modules(cfg: WorkspaceConfig, selected: list[str]) -> int:
         ui.out(f"==> Adding {len(new)} new repo submodule(s): {' '.join(new)}")
         added: list[str] = []
         for repo in new:
-            url, path = oca.repo_url(repo), f"{cfg.layout.external_dir}/{repo}"
+            url, path = oca.repo_url(repo, catalog), f"{cfg.layout.external_dir}/{repo}"
             rc = clone(cfg, url, cfg.series, path)
             if rc == NO_BRANCH:
                 continue  # the tool has said why
