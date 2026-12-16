@@ -34,7 +34,10 @@
 {% macro nix_cache_with() %}
 {% set nc = cfg.ci.get("nix-cache") or {} %}
 {% if nix_cache_on() %}
-      nix-cache: {{ "${{ vars." ~ nc["audience"] ~ " && format('niks3:{0}', vars." ~ nc["audience"] ~ ") || '' }}" }}
+{# A literal block: the expression is longer than prettier's printWidth, and prettier
+   rewraps a plain or folded scalar but leaves a literal one as it is. #}
+      nix-cache: |-
+        {{ "${{ vars." ~ nc["audience"] ~ " && format('niks3:{0}', vars." ~ nc["audience"] ~ ") || '' }}" }}
 {% if nc.get("key") %}
       nix-cache-key: {{ "${{ vars." ~ nc["key"] ~ " }}" }}
 {% endif %}
