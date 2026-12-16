@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.4.0](https://github.com/Avunu/odoo-nix/compare/v3.3.0...v3.4.0) (2026-12-16)
+
+
+### Features
+
+* **ci:** niks3 binary caches for projects and odoo-nix's layer ([#236](https://github.com/Avunu/odoo-nix/issues/236)) ([1d1b875](https://github.com/Avunu/odoo-nix/commit/1d1b875761366568af2d6a7faaa9748e46b7519c))
+* **module:** track third-party addon repos in the catalog ([#239](https://github.com/Avunu/odoo-nix/issues/239)) ([0181cce](https://github.com/Avunu/odoo-nix/commit/0181ccece424f97c1bbebb4e42a2ed6dd2105a76))
+* **release:** release a project to a production branch ([#227](https://github.com/Avunu/odoo-nix/issues/227)) ([b7ea8ad](https://github.com/Avunu/odoo-nix/commit/b7ea8adb2cd83155d258b054575687648cf00296))
+
+
+### Bug Fixes
+
+* **deps:** bump actions/setup-node ([#230](https://github.com/Avunu/odoo-nix/issues/230)) ([aef3b25](https://github.com/Avunu/odoo-nix/commit/aef3b2546f985d2c4ff4b213e0c3417f414e9f5d))
+* **deps:** bump googleapis/release-please-action ([#237](https://github.com/Avunu/odoo-nix/issues/237)) ([1e2a7c6](https://github.com/Avunu/odoo-nix/commit/1e2a7c64c9f5f7d9f481ca3ba98113faaf482c70))
+* **deps:** bump the nix group with 3 updates ([#225](https://github.com/Avunu/odoo-nix/issues/225)) ([7cc1c41](https://github.com/Avunu/odoo-nix/commit/7cc1c41403dce1eaae084e456b118b8930b74be4))
+* **deps:** bump the ocb group with 2 updates ([#231](https://github.com/Avunu/odoo-nix/issues/231)) ([2a54303](https://github.com/Avunu/odoo-nix/commit/2a543039a2279701f6d8feb45629b8eb271c43ae))
+* **deps:** bump the ocb group with 3 updates ([#224](https://github.com/Avunu/odoo-nix/issues/224)) ([a7000c0](https://github.com/Avunu/odoo-nix/commit/a7000c0862a73656d047180306422cc398b79b2f))
+* **gate:** keep the CI test database off btrfs copy-on-write ([#228](https://github.com/Avunu/odoo-nix/issues/228)) ([82ef8d2](https://github.com/Avunu/odoo-nix/commit/82ef8d2f1b4bc5a6e61f02430fea687a69cc9233))
+
 ## [3.3.0](https://github.com/Avunu/odoo-nix/compare/v3.2.2...v3.3.0) (2026-12-09)
 
 
