@@ -1,9 +1,9 @@
 ---
 title: Manage modules
-description: Add OCA modules, curated bundles or any git repository to an odoo-nix project, remove them again, and keep the workspace current with odoo project update.
+description: Add OCA and tracked third-party modules, curated bundles or any git repository to an odoo-nix project, remove them again, and keep the workspace current with odoo project update.
 order: 3
 tags: [oca, modules, submodules]
-updated: 2026-10-21
+updated: 2026-12-16
 ---
 
 A project's modules live in three places, and these commands keep them in step:
@@ -22,6 +22,18 @@ odoo module add account_financial_report   # by module name
 ```
 
 The picker is the scaffolder's (see [The module picker](../scaffolding/new-project.md#the-module-picker)). Each module resolves the OCA repositories it needs through its `depends`, transitively, from the bundled catalog (`data/oca-modules.json`). Only the new repositories are cloned, on the project's `odooSeries` branch, as partial clones.
+
+### Third-party repositories in the catalog
+
+The catalog also tracks a short, hand-maintained list of addon repositories beyond OCA, in `data/third-party-repos.txt` (`<name>`, a tab, `<git url>`). They resolve exactly like an OCA module: name a module, or pick it in the picker, and its repository is cloned as a submodule named `<name>` under `modules/`.
+
+| Name | Repository |
+| --- | --- |
+| `ai-addons`, `edi-addons`, `fleet-addons`, `mail-addons`, `payroll-addons`, `repair-addons`, `server-auth-addons`, `server-tools-addons`, `timesheet-addons`, `vertical-auto-repair-addons`, `web-addons` | the `*-addons` repositories of [Avunu](https://github.com/Avunu) (`shopfloor-app-addons` is deprecated and left out) |
+| `muk-it` | [muk-it/odoo-modules](https://github.com/muk-it/odoo-modules) |
+| `deltatech` | [dhongu/deltatech](https://github.com/dhongu/deltatech) |
+
+To add a repository, append a line to the file, then run `data/sync-oca-repos.sh` and `data/extract_manifests.py` to regenerate `data/oca-modules.json`. A module of a listed repository carries the repository's `url` in the catalog, which is how `odoo module add` knows where to clone it from.
 
 ## Add a bundle
 

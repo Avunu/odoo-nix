@@ -22,6 +22,10 @@ Output JSON schema per module:
     "summary": "OCA Financial Reports"
 }
 
+A module of a third-party repository (data/third-party-repos.txt) also carries
+"url", the repository's git URL: that is what tells `odoo module add` where to
+clone it from, as OCA repos are all github.com/OCA/<repo>.
+
 Usage:  data/extract_manifests.py [series ...]     (default: the SERIES below)
 """
 
@@ -37,6 +41,18 @@ SERIES = ["20.0", "19.0", "18.0"]
 
 # Repos that are not addon collections.
 SKIP_REPOS = {"OCB", "OpenUpgrade", ".github"}
+
+
+def third_party_urls(path: Path) -> dict[str, str]:
+    """{name: git url} from the hand-maintained third-party-repos.txt."""
+    urls: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        name, _, url = line.partition("\t")
+        urls[name.strip()] = url.strip()
+    return urls
+
 
 # Only top-level module directories, which is what Odoo's addons_path scans.
 # This also excludes each repo's setup/ tree, whose entries are symlinks back
@@ -150,7 +166,9 @@ def read_blobs(git_dir: Path, ref: str, paths: list[str]) -> dict[str, str]:
     return result
 
 
-def process_ref(git_dir: Path, repo: str, series: str) -> tuple[list[dict], int]:
+def process_ref(
+    git_dir: Path, repo: str, series: str, url: str = ""
+) -> tuple[list[dict], int]:
     """Records for one repo at one series, plus the count of skipped modules."""
     paths = manifest_paths(git_dir, series)
     blobs = read_blobs(git_dir, series, paths)
@@ -189,6 +207,9 @@ def process_ref(git_dir: Path, repo: str, series: str) -> tuple[list[dict], int]
             "summary": manifest.get("summary", ""),
         }
 
+        if url:
+            record["url"] = url
+
         # Normalize depends — always a list of strings
         if isinstance(record["depends"], str):
             record["depends"] = [record["depends"]]
@@ -205,6 +226,7 @@ def main():
     base_dir = Path(__file__).resolve().parent
     cache_dir = base_dir / ".cache"
     output_path = base_dir / "oca-modules.json"
+    third_party = third_party_urls(base_dir / "third-party-repos.txt")
 
     series_list = sys.argv[1:] or SERIES
 
@@ -225,7 +247,9 @@ def main():
 
         found = []
         for series in series_list:
-            records, skipped = process_ref(git_dir, repo, series)
+            records, skipped = process_ref(
+                git_dir, repo, series, third_party.get(repo, "")
+            )
             total_skipped += skipped
             for record in records:
                 key = (record["repo"], record["module"], record["version"])
