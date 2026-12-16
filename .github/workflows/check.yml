@@ -98,7 +98,7 @@ jobs:
       # NIX_CACHE_AUDIENCE variable is set. Its URL is a secret, empty on a fork's pull
       # request, which then reads cache.nixos.org alone.
       - if: vars.NIX_CACHE_AUDIENCE != ''
-        uses: Avunu/devops-nix/.github/actions/nix-cache@7f712e542638423936b1e1964c704f30e6e52456 # main (no release yet)
+        uses: Avunu/devops-nix/.github/actions/nix-cache@f58f8f6c5bd0d916f66ae8df8eb292477edd2f68 # v1.13.0
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ vars.NIX_CACHE_KEY }}
@@ -114,7 +114,7 @@ jobs:
         run: nix build .#default -L 2>&1 | tee -a "$RUNNER_TEMP/nix.log"
 
       - if: failure()
-        uses: Avunu/devops-nix/.github/actions/nix-failures@b663e66a5c23d52f2c244b29c05999d6b5a7a060 # devops-nix b663e66a5c23d52f2c244b29c05999d6b5a7a060
+        uses: Avunu/devops-nix/.github/actions/nix-failures@f58f8f6c5bd0d916f66ae8df8eb292477edd2f68 # v1.13.0
         with:
           log: ${{ runner.temp }}/nix.log
           title: flake
@@ -174,6 +174,6 @@ jobs:
     permissions:
       pull-requests: write # the comment
     steps:
-      - uses: Avunu/devops-nix/.github/actions/check-report@b663e66a5c23d52f2c244b29c05999d6b5a7a060 # devops-nix b663e66a5c23d52f2c244b29c05999d6b5a7a060
+      - uses: Avunu/devops-nix/.github/actions/check-report@f58f8f6c5bd0d916f66ae8df8eb292477edd2f68 # v1.13.0
         with:
           needs: ${{ toJSON(needs) }}

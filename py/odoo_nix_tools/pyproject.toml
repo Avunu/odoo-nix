@@ -18,7 +18,7 @@ license = { text = "MIT" }
 dependencies = [
     # The engine. Its sha equals flake.lock's devops-nix rev and every
     # Avunu/devops-nix/...@sha in .github/** (checks.standards-core-pins).
-    "standards-core @ git+https://github.com/Avunu/devops-nix@b663e66a5c23d52f2c244b29c05999d6b5a7a060#subdirectory=standards",
+    "standards-core @ git+https://github.com/Avunu/devops-nix@f58f8f6c5bd0d916f66ae8df8eb292477edd2f68#subdirectory=standards",
 ]
 
 [project.scripts]
