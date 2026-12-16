@@ -144,7 +144,9 @@ class Resolution(TempRepos):
         except ImportError:
             self.assertTrue(lines[1].startswith("recommended@2.3  (recommended)"))
         else:
-            self.assertEqual([line.split()[0] for line in lines], ["minimal", "recommended"])
+            self.assertEqual(
+                [line.split()[0] for line in lines], ["minimal", "recommended"]
+            )
 
     def test_project_fixture_under_recommended(self) -> None:
         doc = self.show(self.fixture("standards-project"))
