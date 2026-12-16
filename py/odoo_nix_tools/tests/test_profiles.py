@@ -139,7 +139,14 @@ class Resolution(TempRepos):
         self.assertEqual(code, 0)
         lines = out.splitlines()
         self.assertTrue(lines[0].startswith("minimal "))
-        self.assertTrue(lines[1].startswith("recommended@2.3  (recommended)"))
+        try:  # standards-core's rolling channel (devops-nix > 1.13) lists families only
+            from standards_core.product import Renamed  # noqa: F401
+        except ImportError:
+            self.assertTrue(lines[1].startswith("recommended@2.3  (recommended)"))
+        else:
+            self.assertEqual(
+                [line.split()[0] for line in lines], ["minimal", "recommended"]
+            )
 
     def test_project_fixture_under_recommended(self) -> None:
         doc = self.show(self.fixture("standards-project"))
