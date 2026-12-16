@@ -17,6 +17,8 @@ runs its CLI, for the key jobs' patch checks.
   whether or not a submodule needs a token; then a contents:read token for the owner's
   submodule repositories GITHUB_TOKEN cannot read (none: no token) fetches them.
   odoo-test.yml declares no APP_PRIVATE_KEY, and the ci.yml template passes it none.
+  odoo-cache's push fetches them the same way, and is the one reusable job with an OIDC
+  token (`id-token: write`), on the integration branch's push and schedule only.
   project-update, which runs none of it, mints the same read token to read the private
   submodules' branch tips.
 - A job that calls a reusable workflow passes APP_PRIVATE_KEY, AVUNU_CI_PRIVATE_KEY or
@@ -83,7 +85,14 @@ INSTALLERS = {
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
 }
 # Run the repository's code; fetch private submodules with the read-only App only.
-SUBMODULE = {("odoo-test.yml", "test"), ("odoo-deps.yml", "project-update-plan")}
+SUBMODULE = {
+    ("odoo-test.yml", "test"),
+    ("odoo-deps.yml", "project-update-plan"),
+    ("odoo-cache.yml", "push"),
+}
+# Of those, the ones that also take an OIDC token: odoo-cache's push, which runs on the
+# integration branch's push and schedule only and pushes to the niks3 cache with it.
+OIDC = {("odoo-cache.yml", "push")}
 # Hold the CI App's key, run none of the repository's code, and read the private
 # submodules' branch tips with the read-only App.
 SUBMODULE_TIPS = {("odoo-deps.yml", "project-update")}
@@ -248,18 +257,49 @@ for wf, name in SUBMODULE:
                 capture_output=True,
             ).returncode
         assert (code == 0) == ok, (wf, enabled, client, code)
-    # No main key, no write permission for GITHUB_TOKEN.
-    assert set(job["permissions"]) == {"contents"}, job["permissions"]
+    # No main key, no write permission for GITHUB_TOKEN; an OIDC token only for the cache
+    # push, never on a pull request.
+    oidc = (wf, name) in OIDC
+    assert set(job["permissions"]) == {"contents"} | (
+        {"id-token"} if oidc else set()
+    ), (
+        wf,
+        job["permissions"],
+    )
     assert job["permissions"]["contents"] == "read", job["permissions"]
+    if oidc:
+        assert job["permissions"]["id-token"] == "write", job["permissions"]
+        assert (
+            "github.event_name == 'push' || github.event_name == 'schedule'"
+            in job["if"]
+        ), (wf, job["if"])
+        assert "inputs.integration-branch" in job["if"], (wf, job["if"])
+
+# Only the cache pushes ask for an OIDC token (odoo-cache's, and odoo-nix's own populate,
+# on main's push and schedule): the test job runs the pull request's code.
+for path in sorted(WORKFLOWS.glob("*.yml")):
+    for name, job in yaml.safe_load(path.read_text())["jobs"].items():
+        if "uses" in job:
+            continue
+        if (job.get("permissions") or {}).get("id-token"):
+            assert (path.name, name) in OIDC | {("cache-populate.yml", "populate")}, (
+                path.name,
+                name,
+                "asks for an OIDC token",
+            )
 
 test_wf = load("odoo-test.yml")
 call = test_wf[True]["workflow_call"]
-assert set(call["secrets"]) == {"SUBMODULE_PRIVATE_KEY"}, call["secrets"]
+assert set(call["secrets"]) == {"SUBMODULE_PRIVATE_KEY", "NIX_CACHE_URL"}, call[
+    "secrets"
+]
 assert "client-id" not in call["inputs"], call["inputs"]
 ci_template = (TEMPLATES / "ci.yml.j2").read_text()
 assert "app_secrets" not in ci_template and "app_with" not in ci_template, "ci.yml.j2"
 assert "APP_PRIVATE_KEY" not in ci_template, "ci.yml.j2"
-assert "secret_block(main=false, submodule=true)" in ci_template, "ci.yml.j2"
+assert "secret_block(main=false, submodule=true, cache=true)" in ci_template, (
+    "ci.yml.j2"
+)
 uses_template = (TEMPLATES / "_uses.j2").read_text()
 assert "SUBMODULE_PRIVATE_KEY:" in uses_template, "_uses.j2"
 

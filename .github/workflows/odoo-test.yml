@@ -11,6 +11,12 @@ name: odoo-test
 # `ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate test` runs the addons' tests
 # on a fresh database of a throwaway PostgreSQL cluster, with coverage and checklog-odoo.
 #
+# With `nix-cache` (niks3:<audience>), Nix reads the project's niks3 caches: the flake's
+# nixConfig (accept-flake-config) and the NIX_CACHE_URL secret, a cache's URL being its read
+# credential. This job only reads: it runs the pull request's code, so it asks for no OIDC
+# token, and every caller keeps working without `id-token: write`. odoo-cache.yml pushes, in
+# a job of its own that the caller runs on the integration branch's push and schedule.
+#
 # This job runs the pull request's code, its dependencies' and the tests, so any step in it
 # can read every secret it is given. It is never given the CI App's key (ci.github-app:
 # contents, pull requests and workflows write): the caller cannot pass APP_PRIVATE_KEY, and
@@ -42,11 +48,28 @@ on:
           code, and an App that can write is refused.
         type: string
         default: ""
+      nix-cache:
+        description: >-
+          ci.nix-cache: "" for none, or "niks3:<audience>", the project's niks3 cache (its
+          audience, as `avc cache show` prints it). Read here; odoo-cache.yml pushes.
+        type: string
+        default: ""
+      nix-cache-key:
+        description: >-
+          The cache's public key (`<name>:<base64>`); empty when the flake's nixConfig lists
+          it.
+        type: string
+        default: ""
     secrets:
       SUBMODULE_PRIVATE_KEY:
         description: >-
           ci.submodule-app: that App's private key (PEM). A Dependabot run sees only
           Dependabot secrets: store it there too.
+        required: false
+      NIX_CACHE_URL:
+        description: >-
+          ci.nix-cache: the cache's URL, its read credential; optional when the flake's
+          nixConfig lists it.
         required: false
 
 permissions: {}
@@ -204,6 +227,24 @@ jobs:
         with:
           diagnostic-endpoint: ""
           use-flakehub: false
+
+      # The niks3 caches (ci.nix-cache), read only: after the installer, since the action
+      # appends to NIX_CONFIG for the steps after it.
+      - if: inputs.nix-cache != ''
+        name: Whether nix-cache is niks3:<audience>
+        env:
+          CACHE: ${{ inputs.nix-cache }}
+        run: |
+          case "$CACHE" in
+            niks3:?*) ;;
+            *) echo "::error::nix-cache must be empty or niks3:<audience>, not $CACHE"; exit 1 ;;
+          esac
+
+      - if: inputs.nix-cache != ''
+        uses: Avunu/devops-nix/.github/actions/nix-cache@f58f8f6c5bd0d916f66ae8df8eb292477edd2f68 # v1.13.0
+        with:
+          substituters: ${{ secrets.NIX_CACHE_URL }}
+          public-keys: ${{ inputs.nix-cache-key }}
 
       # The shell's ports are a base plus an offset hashed from the project's name (devops-nix
       # docs/conventions.md, Ports), so every job of one project asks for the same ones. Jobs that

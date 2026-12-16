@@ -3,7 +3,7 @@ title: Getting started
 description: Scaffold a new Odoo project with odoo-nix, start the development shell and provision your first database.
 order: 2
 tags: [quick-start, devenv, odoo]
-updated: 2026-10-23
+updated: 2026-12-15
 ---
 
 This page takes you from an empty directory to a running Odoo database. If you already have an Odoo tree, read [Migrate an existing tree](scaffolding/migrate.md) first and come back for the shell steps.
@@ -18,7 +18,7 @@ You need:
 - [direnv](https://direnv.net/), so the shell loads when you enter the directory. Without it, `nix develop --no-pure-eval` does the same job by hand.
 - git, because OCB and the module repositories are git submodules.
 
-The generated flake declares the `devenv.cachix.org` binary cache, so Nix may ask you to trust it the first time you enter the shell.
+The generated flake declares the `devenv.cachix.org` binary cache, so Nix may ask you to trust it the first time you enter the shell. A project with caches of its own adds them, and odoo-nix's layer cache, to the same `nixConfig` ([The binary cache](standards/ci.md#the-binary-cache)).
 
 > [!IMPORTANT]
 > Keep `--no-pure-eval` when you load the shell by hand. The generated `.envrc` ends with `use flake . --no-pure-eval`: the shell reads the checkout's path and the environment while it evaluates (per-project ports, decrypting secrets).
