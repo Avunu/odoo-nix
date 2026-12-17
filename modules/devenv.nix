@@ -2121,13 +2121,14 @@ in
                   exec = ''cd "$DEVENV_ROOT" && exec ${lib.getExe nodeLib.command} watch'';
                 };
 
+                # devops-nix's lib.mailpit, on the ports the shell exports.
                 mailpit = lib.mkIf cfg.mailpit.enable {
-                  exec = ''
-                    exec ${pkgs.mailpit}/bin/mailpit \
-                      --smtp "$MAILPIT_SMTP_HOST:$MAILPIT_SMTP_PORT" \
-                      --listen "127.0.0.1:$MAILPIT_HTTP_PORT" \
-                      --database "$DEVENV_STATE/mailpit.db"
-                  '';
+                  exec = inputs.devops-nix.lib.mailpit.command {
+                    inherit pkgs;
+                    database = "$DEVENV_STATE/mailpit.db";
+                    smtp = "$MAILPIT_SMTP_HOST:$MAILPIT_SMTP_PORT";
+                    ui = "127.0.0.1:$MAILPIT_HTTP_PORT";
+                  };
                 };
               };
 

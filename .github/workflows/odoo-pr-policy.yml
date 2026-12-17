@@ -67,7 +67,7 @@ jobs:
         with:
           determinate: false
 
-      - uses: Avunu/devops-nix/.github/actions/standards-install@f58f8f6c5bd0d916f66ae8df8eb292477edd2f68 # v1.13.0
+      - uses: Avunu/devops-nix/.github/actions/standards-install@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -81,7 +81,7 @@ jobs:
           ref="$(jq -r '.nodes[.nodes.root.inputs["odoo-nix"]].locked | "github:\(.owner)/\(.repo)/\(.rev)"' flake.lock)"
           echo "$(nix build --no-link --print-out-paths "$ref#committed")/bin" >> "$GITHUB_PATH"
 
-      - uses: Avunu/devops-nix/.github/actions/standards-pr-policy@f58f8f6c5bd0d916f66ae8df8eb292477edd2f68 # v1.13.0
+      - uses: Avunu/devops-nix/.github/actions/standards-pr-policy@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
         with:
           cli: odoo-nix
           integration: ${{ inputs.integration-branch }}
