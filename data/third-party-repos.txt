@@ -29,5 +29,6 @@ vertical-auto-repair-addons	https://github.com/Avunu/vertical-auto-repair-addons
 web-addons	https://github.com/Avunu/web-addons.git
 
 # ── Others ──────────────────────────────────────────────────────────────────
-muk-it	https://github.com/muk-it/odoo-modules.git
 deltatech	https://github.com/dhongu/deltatech.git
+muk-it	https://github.com/muk-it/odoo-modules.git
+openworx	https://github.com/Openworx/odoo-addons
