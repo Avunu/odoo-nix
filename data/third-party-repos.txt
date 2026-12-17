@@ -31,4 +31,4 @@ web-addons	https://github.com/Avunu/web-addons.git
 # ── Others ──────────────────────────────────────────────────────────────────
 deltatech	https://github.com/dhongu/deltatech.git
 muk-it	https://github.com/muk-it/odoo-modules.git
-openworx	https://github.com/Openworx/odoo-addons
+openworx	https://github.com/Openworx/odoo-addons.git

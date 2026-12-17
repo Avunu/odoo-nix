@@ -49314,6 +49314,374 @@
     "summary": ""
   },
   {
+    "module": "ow_account_invoice_partner",
+    "repo": "openworx",
+    "name": "Invoice Email to Invoice Address",
+    "version": "18.0.1.0.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "account"
+    ],
+    "license": "LGPL-3",
+    "summary": "Send invoice emails to the customer's Invoice Address contact",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_account_invoice_partner",
+    "repo": "openworx",
+    "name": "Invoice Email to Invoice Address",
+    "version": "19.0.1.0.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "account"
+    ],
+    "license": "LGPL-3",
+    "summary": "Send invoice emails to the customer's Invoice Address contact",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_account_invoice_partner",
+    "repo": "openworx",
+    "name": "Invoice Email to Invoice Address",
+    "version": "20.0.1.0.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "account"
+    ],
+    "license": "LGPL-3",
+    "summary": "Send invoice emails to the customer's Invoice Address contact",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_ai",
+    "repo": "openworx",
+    "name": "OW AI Assistant",
+    "version": "19.0.2.1.2",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "mail",
+      "base_setup"
+    ],
+    "license": "LGPL-3",
+    "summary": "Agentic AI assistant for Odoo Community on any OpenAI-compatible provider",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_ai",
+    "repo": "openworx",
+    "name": "OW AI Assistant",
+    "version": "20.0.1.2.2",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "mail",
+      "base_setup"
+    ],
+    "license": "LGPL-3",
+    "summary": "Agentic AI assistant for Odoo Community on any OpenAI-compatible provider",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mail",
+    "repo": "openworx",
+    "name": "OW Mail",
+    "version": "18.0.1.13.2",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base",
+      "mail",
+      "web",
+      "calendar"
+    ],
+    "license": "LGPL-3",
+    "summary": "Mail client for Odoo backend (IMAP/SMTP, multi-account, tags, safe mode)",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mail",
+    "repo": "openworx",
+    "name": "OW Mail",
+    "version": "19.0.1.13.2",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base",
+      "mail",
+      "web",
+      "calendar"
+    ],
+    "license": "LGPL-3",
+    "summary": "Mail client for Odoo backend (IMAP/SMTP, multi-account, tags, safe mode)",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mail",
+    "repo": "openworx",
+    "name": "OW Mail",
+    "version": "20.0.1.13.2",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base",
+      "mail",
+      "web",
+      "calendar"
+    ],
+    "license": "LGPL-3",
+    "summary": "Mail client for Odoo backend (IMAP/SMTP, multi-account, tags, safe mode)",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mail_oauth",
+    "repo": "openworx",
+    "name": "OW Mail OAuth (Gmail / Microsoft 365)",
+    "version": "18.0.1.0.4",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "ow_mail",
+      "google_gmail",
+      "microsoft_outlook"
+    ],
+    "license": "LGPL-3",
+    "summary": "OAuth2 (XOAUTH2) authentication for OW Mail accounts: Gmail and Microsoft 365 (beta)",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mail_oauth",
+    "repo": "openworx",
+    "name": "OW Mail OAuth (Gmail / Microsoft 365)",
+    "version": "19.0.1.0.4",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "ow_mail",
+      "google_gmail",
+      "microsoft_outlook"
+    ],
+    "license": "LGPL-3",
+    "summary": "OAuth2 (XOAUTH2) authentication for OW Mail accounts: Gmail and Microsoft 365 (beta)",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mail_oauth",
+    "repo": "openworx",
+    "name": "OW Mail OAuth (Gmail / Microsoft 365)",
+    "version": "20.0.1.0.4",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "ow_mail",
+      "google_gmail",
+      "microsoft_outlook"
+    ],
+    "license": "LGPL-3",
+    "summary": "OAuth2 (XOAUTH2) authentication for OW Mail accounts: Gmail and Microsoft 365 (beta)",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mcp_oauth",
+    "repo": "openworx",
+    "name": "OW MCP OAuth 2.1",
+    "version": "18.0.1.1.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "ow_mcp_server"
+    ],
+    "license": "LGPL-3",
+    "summary": "OAuth 2.1 + Dynamic Client Registration for OW MCP Server — direct Claude/ChatGPT remote-MCP connect, no bridge.",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mcp_oauth",
+    "repo": "openworx",
+    "name": "OW MCP OAuth 2.1",
+    "version": "19.0.1.1.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "ow_mcp_server"
+    ],
+    "license": "LGPL-3",
+    "summary": "OAuth 2.1 + Dynamic Client Registration for OW MCP Server — direct Claude/ChatGPT remote-MCP connect, no bridge.",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mcp_oauth",
+    "repo": "openworx",
+    "name": "OW MCP OAuth 2.1",
+    "version": "20.0.1.1.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "ow_mcp_server"
+    ],
+    "license": "LGPL-3",
+    "summary": "OAuth 2.1 + Dynamic Client Registration for OW MCP Server — direct Claude/ChatGPT remote-MCP connect, no bridge.",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mcp_server",
+    "repo": "openworx",
+    "name": "OW MCP Server",
+    "version": "18.0.1.1.0",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base",
+      "base_setup"
+    ],
+    "license": "LGPL-3",
+    "summary": "Native MCP (Model Context Protocol) server for Odoo — Claude, Cursor, Copilot.",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mcp_server",
+    "repo": "openworx",
+    "name": "OW MCP Server",
+    "version": "19.0.1.1.0",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base",
+      "base_setup"
+    ],
+    "license": "LGPL-3",
+    "summary": "Native MCP (Model Context Protocol) server for Odoo — Claude, Cursor, Copilot.",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_mcp_server",
+    "repo": "openworx",
+    "name": "OW MCP Server",
+    "version": "20.0.1.1.0",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base",
+      "base_setup"
+    ],
+    "license": "LGPL-3",
+    "summary": "Native MCP (Model Context Protocol) server for Odoo — Claude, Cursor, Copilot.",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_payment_mollie_sepa",
+    "repo": "openworx",
+    "name": "Mollie SEPA Direct Debit",
+    "version": "19.0.1.1.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "payment_mollie_official",
+      "sale"
+    ],
+    "license": "LGPL-3",
+    "summary": "SEPA Direct Debit collection via Mollie for Odoo 19 Community",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_report_designer",
+    "repo": "openworx",
+    "name": "OW Report Designer – Drag & Drop PDF Reports",
+    "version": "19.0.1.0.0",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base",
+      "web"
+    ],
+    "license": "LGPL-3",
+    "summary": "Design invoices, quotations, delivery slips and any other PDF report by drag & drop: live record data, ready-made templates, totals & taxes per rate, payment QR, conditions, translations - and use them instead of Odoo's standard reports.",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_security_txt",
+    "repo": "openworx",
+    "name": "Security.txt",
+    "version": "18.0.1.0.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base_setup"
+    ],
+    "license": "LGPL-3",
+    "summary": "Serve /.well-known/security.txt (RFC 9116)",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_security_txt",
+    "repo": "openworx",
+    "name": "Security.txt",
+    "version": "19.0.1.0.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base_setup"
+    ],
+    "license": "LGPL-3",
+    "summary": "Serve /.well-known/security.txt (RFC 9116)",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_security_txt",
+    "repo": "openworx",
+    "name": "Security.txt",
+    "version": "20.0.1.0.0",
+    "application": false,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base_setup"
+    ],
+    "license": "LGPL-3",
+    "summary": "Serve /.well-known/security.txt (RFC 9116)",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
+    "module": "ow_shield",
+    "repo": "openworx",
+    "name": "OW Shield – Web Application Firewall & Security",
+    "version": "19.0.1.0.0",
+    "application": true,
+    "installable": true,
+    "auto_install": false,
+    "depends": [
+      "base",
+      "mail"
+    ],
+    "license": "LGPL-3",
+    "summary": "Web application firewall & security suite: IP blocks, country blocks, attack rules, endpoint & rate policies, brute-force lockouts, active session control, live traffic log, scanner and grade.",
+    "url": "https://github.com/Openworx/odoo-addons.git"
+  },
+  {
     "module": "account_operating_unit",
     "repo": "operating-unit",
     "name": "Accounting with Operating Units",
