@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.1](https://github.com/Avunu/odoo-nix/compare/v3.5.0...v3.5.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **release:** let the pull request that adopts production add release-please's files ([#248](https://github.com/Avunu/odoo-nix/issues/248)) ([50e0bff](https://github.com/Avunu/odoo-nix/commit/50e0bff58b8c317298615f7ec86321725cb2ba80))
+
 ## [3.5.0](https://github.com/Avunu/odoo-nix/compare/v3.4.0...v3.5.0) (2026-12-19)
 
 
