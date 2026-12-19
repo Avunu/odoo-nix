@@ -22,7 +22,7 @@ from odoo_nix_tools.product import PRODUCT
 from standards_core.commands import policy as core_policy
 from support import SyncCase, TempRepos, git, need_root, run_cli
 
-try:  # standards-core's rolling channel (devops-nix > 1.13): a major is a plain feat!
+try:  # standards-core's rolling channel (nix-devops > 1.13): a major is a plain feat!
     from standards_core.product import Renamed as _Renamed  # noqa: F401
 
     ROLLING = True

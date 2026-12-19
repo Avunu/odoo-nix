@@ -139,7 +139,7 @@ class Resolution(TempRepos):
         self.assertEqual(code, 0)
         lines = out.splitlines()
         self.assertTrue(lines[0].startswith("minimal "))
-        try:  # standards-core's rolling channel (devops-nix > 1.13) lists families only
+        try:  # standards-core's rolling channel (nix-devops > 1.13) lists families only
             from standards_core.product import Renamed  # noqa: F401
         except ImportError:
             self.assertTrue(lines[1].startswith("recommended@2.3  (recommended)"))

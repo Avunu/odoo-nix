@@ -16,9 +16,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
-    # The engine. Its sha equals flake.lock's devops-nix rev and every
-    # Avunu/devops-nix/...@sha in .github/** (checks.standards-core-pins).
-    "standards-core @ git+https://github.com/Avunu/devops-nix@7af5d1bff12ad92fb0063ff38b9e08d2d1317658#subdirectory=standards",
+    # The engine. Its sha equals flake.lock's nix-devops rev and every
+    # Avunu/nix-devops/...@sha in .github/** (checks.standards-core-pins).
+    "standards-core @ git+https://github.com/Avunu/nix-devops@7af5d1bff12ad92fb0063ff38b9e08d2d1317658#subdirectory=standards",
 ]
 
 [project.scripts]

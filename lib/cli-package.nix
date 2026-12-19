@@ -1,6 +1,6 @@
 # The odoo_nix_cli package as the `odoo` CLI ships it, $out/odoo_nix_cli/:
-# lib/odoo_nix_cli with devops-nix's modules put beside it
-# (devops-nix docs/library.md, design rule 6):
+# lib/odoo_nix_cli with nix-devops's modules put beside it
+# (nix-devops docs/library.md, design rule 6):
 #
 #   _backups.py   the backup fetch layer (lib.backups.module), which
 #                 backups.py lists and downloads remote backups with
@@ -14,7 +14,7 @@
 # lib/cli.nix wraps it; the backup-layout check tests it, so it sees the tree
 # the CLI really runs.
 #
-#   import ./lib/cli-package.nix { inherit pkgs; base = inputs.devops-nix.lib; }
+#   import ./lib/cli-package.nix { inherit pkgs; base = inputs.nix-devops.lib; }
 { pkgs, base }:
 
 base.python.mergeTrees {
@@ -30,7 +30,7 @@ base.python.mergeTrees {
   files = {
     "_backups.py" = base.backups.module;
     "_migrate/__init__.py" = pkgs.writeText "odoo-nix-migrate-init.py" ''
-      """devops-nix's migrate flow (lib.nixos.migrate.modules), vendored."""
+      """nix-devops's migrate flow (lib.nixos.migrate.modules), vendored."""
     '';
     "_migrate/migrate.py" = "${base.nixos.migrate.modules}/migrate.py";
     "_migrate/journald.py" = "${base.nixos.migrate.modules}/journald.py";

@@ -11,7 +11,7 @@ name: odoo-cache
 # read-only App, refused when it can do more than read contents), builds the dev shell's
 # environment as `nix develop` does (`nix print-dev-env --profile`: the shell's inputs, so
 # the closure is everything a `nix develop` needs), and pushes that closure with the job's
-# OIDC token (devops-nix's nix-cache action, niks3). The cache's push rule binds the
+# OIDC token (nix-devops's nix-cache action, niks3). The cache's push rule binds the
 # repository, the ref and the event, so a token from any other run is refused server-side.
 #
 # A self-hosted runner's Nix reads a cache the flake or NIX_CONFIG names only for a trusted
@@ -238,7 +238,7 @@ jobs:
           echo "audience=${CACHE#niks3:}" >> "$GITHUB_OUTPUT"
 
       # After the installer: the action appends to NIX_CONFIG for the steps after it.
-      - uses: Avunu/devops-nix/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ inputs.nix-cache-key }}
@@ -254,7 +254,7 @@ jobs:
           nix print-dev-env --no-pure-eval -L --profile "$RUNNER_TEMP/shell" > /dev/null
           readlink -f "$RUNNER_TEMP/shell" > "$RUNNER_TEMP/out-paths"
 
-      - uses: Avunu/devops-nix/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
         with:
           push: ${{ runner.temp }}/out-paths
           url: ${{ secrets.NIX_CACHE_URL }}

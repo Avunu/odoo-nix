@@ -20,7 +20,7 @@ DECISION_TABLE: tuple[DecisionRule, ...] = (
     DecisionRule(
         "github_actions",
         "review",
-        names=("Avunu/devops-nix", "Avunu/devops-nix/*"),
+        names=("Avunu/nix-devops", "Avunu/nix-devops/*"),
         sticky=True,
     ),
     # 3, 4: third-party actions, SHA-pinned; the required checks decide.

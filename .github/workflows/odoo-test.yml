@@ -241,12 +241,12 @@ jobs:
           esac
 
       - if: inputs.nix-cache != ''
-        uses: Avunu/devops-nix/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+        uses: Avunu/nix-devops/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ inputs.nix-cache-key }}
 
-      # The shell's ports are a base plus an offset hashed from the project's name (devops-nix
+      # The shell's ports are a base plus an offset hashed from the project's name (nix-devops
       # docs/conventions.md, Ports), so every job of one project asks for the same ones. Jobs that
       # run side by side on one self-hosted host (a Dependabot burst opens a pull request each) then
       # meet on them: the second Odoo dies with "Port 10315 is in use by another program" before

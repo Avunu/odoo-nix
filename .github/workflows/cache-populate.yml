@@ -11,7 +11,7 @@ name: cache-populate
 #                                             Python environment (the OCB and PyPI builds a
 #                                             project's own lock mostly shares)
 #
-# Pushes authenticate with the job's GitHub OIDC token (devops-nix's nix-cache action): no
+# Pushes authenticate with the job's GitHub OIDC token (nix-devops's nix-cache action): no
 # secret writes, and the cache's push rule takes only this repository's main, on push and
 # schedule. The repository holds NIX_CACHE_URL (secret: the URL is the read credential) and
 # the variables NIX_CACHE_AUDIENCE and NIX_CACHE_KEY; until NIX_CACHE_AUDIENCE is set the
@@ -70,7 +70,7 @@ jobs:
           determinate: false
 
       # After the installer: the action appends to NIX_CONFIG for the steps after it.
-      - uses: Avunu/devops-nix/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ vars.NIX_CACHE_KEY }}
@@ -97,7 +97,7 @@ jobs:
           sort -u -o "$out" "$out"
           echo "$(wc -l < "$out") paths"
 
-      - uses: Avunu/devops-nix/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
         with:
           push: ${{ runner.temp }}/out-paths
           url: ${{ secrets.NIX_CACHE_URL }}
