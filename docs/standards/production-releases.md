@@ -95,7 +95,7 @@ The rules (`odoo-nix release production check`, the `versions` job and the `prod
 - A folder that is neither `next`, `tests`, `0.0.0` nor a version is reported, since Odoo would skip it.
 - **A release is not written to `production` unless it is complete.** The `production` job runs `odoo-nix release production check --release X.Y.Z` on the tag: every addon must be at `<series>.X.Y.Z` and `next` must be empty. If the `versions` commit was lost before the release PR merged, the job stops and `production` does not move.
 
-pr-policy refuses what these rules assume nobody does: a pull request that moves a manifest `version`, `version.txt`, `CHANGELOG.md` or `.release-please-manifest.json` by hand, or adds a version-named `migrations/` folder, anywhere but release-please's release PR.
+pr-policy refuses what these rules assume nobody does: a pull request that moves a manifest `version`, `version.txt`, `CHANGELOG.md` or `.release-please-manifest.json` by hand, or adds a version-named `migrations/` folder, anywhere but release-please's release PR. The pull request that adopts `production` is the exception for release-please's files: while the base branch has neither `version.txt` nor `.release-please-manifest.json`, it may add them.
 
 **Trying a script before it ships.** The manifest version does not change until the release PR, so `odoo db upgrade` on your branch would run nothing from `next`. To test:
 
