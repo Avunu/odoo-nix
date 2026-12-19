@@ -28,8 +28,8 @@ them while you work, not after CI fails.
    release-please owns `version.txt`, `CHANGELOG.md` and
    `.release-please-manifest.json`, and its release pull request sets the version in
    each `__manifest__.py`. Put new migration scripts in `migrations/next/`: the release
-   pull request renames it to the release's version. pr-policy refuses a new script in
-   a folder that is already named for a version.
+   pull request renames it to the release's version. pr-policy refuses a new script in a
+   folder that is already named for a version.
 {% elif release_please %}
 6. **Do not change versions or changelogs by hand.** release-please owns
    `.release-please-manifest.json`, `CHANGELOG.md` and the version in each
