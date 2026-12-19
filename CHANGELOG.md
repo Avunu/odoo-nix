@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.5.0](https://github.com/Avunu/odoo-nix/compare/v3.4.0...v3.5.0) (2026-12-19)
+
+
+### Features
+
+* openworx repo tracking ([#244](https://github.com/Avunu/odoo-nix/issues/244)) ([81fd01b](https://github.com/Avunu/odoo-nix/commit/81fd01b1db553d44da68c445edaa9e9718deac13))
+
+
+### Bug Fixes
+
+* **deps:** bump googleapis/release-please-action ([#240](https://github.com/Avunu/odoo-nix/issues/240)) ([4d9f6ca](https://github.com/Avunu/odoo-nix/commit/4d9f6ca67a0f74063ce61ca3ee777fbe37454f4e))
+* **deps:** bump the nix group with 2 updates ([#242](https://github.com/Avunu/odoo-nix/issues/242)) ([15ba6a6](https://github.com/Avunu/odoo-nix/commit/15ba6a67c6d5059fed766086e99427ea8925c293))
+* **deps:** bump the ocb group with 2 updates ([#241](https://github.com/Avunu/odoo-nix/issues/241)) ([0f6293d](https://github.com/Avunu/odoo-nix/commit/0f6293d318e0b84823f2dfe25fb1dc3a999d056d))
+* **release:** wrap the production release rule in AGENTS.md as prettier does ([#246](https://github.com/Avunu/odoo-nix/issues/246)) ([4ef9eb5](https://github.com/Avunu/odoo-nix/commit/4ef9eb59b4a28dcd8392a67b2e1a49120fae291e))
+
 ## [3.4.0](https://github.com/Avunu/odoo-nix/compare/v3.3.0...v3.4.0) (2026-12-16)
 
 
