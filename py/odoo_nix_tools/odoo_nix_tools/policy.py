@@ -129,16 +129,23 @@ RELEASE_FILES = (
 
 def _production_files(pr: PrContext) -> list[str]:
     """Release-please's files edited by hand, and a script added to a migration folder
-    named for a version: the release PR names it from ``migrations/next/``."""
+    named for a version: the release PR names it from ``migrations/next/``. The pull
+    request that adopts the branching adds release-please's files (`odoo-init --sync`
+    writes the manifest), so they are refused only once the base branch has them."""
     out = []
     root = str(pr.rules.facts.get("addons_root") or "custom")
     changed = pr.changed()
-    for path in changed:
-        if path in RELEASE_FILES:
-            out.append(
-                f"{path}: release-please writes it in the release PR, not by hand"
-            )
     base = None
+    if any(path in RELEASE_FILES for path in changed):
+        base = _merge_base(pr)
+        if base is None:
+            return [f"the base branch {pr.base_ref!r} is not fetched (fetch-depth: 0)"]
+        if _adopted(pr, base):
+            out.extend(
+                f"{path}: release-please writes it in the release PR, not by hand"
+                for path in changed
+                if path in RELEASE_FILES
+            )
     for path in changed:
         parts = path.split("/")
         if (
@@ -161,6 +168,15 @@ def _production_files(pr: PrContext) -> list[str]:
                 f" {'/'.join(parts[:3])}/next/, and the release PR names the folder"
             )
     return out
+
+
+def _adopted(pr: PrContext, base: str) -> bool:
+    """Whether the base branch already releases through release-please: it holds its
+    version file or its manifest."""
+    return any(
+        pr.show(base, path) is not None
+        for path in (releaseplease.VERSION_FILE, releaseplease.MANIFEST_FILE)
+    )
 
 
 def _hand_moved(pr: PrContext, why: str) -> list[str]:
