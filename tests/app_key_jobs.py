@@ -24,7 +24,7 @@ runs its CLI, for the key jobs' patch checks.
 - A job that calls a reusable workflow passes APP_PRIVATE_KEY, AVUNU_CI_PRIVATE_KEY or
   `secrets: inherit` only if it is allowlisted here.
 - In the key jobs, odoo-nix-tools comes from standards-install's `hardened` mode
-  (Avunu/odoo-nix only, py/odoo_nix_tools, standards-core from Avunu/devops-nix),
+  (Avunu/odoo-nix only, py/odoo_nix_tools, standards-core from Avunu/nix-devops),
   before the token is minted; no `uv tool`, `uvx` or pip install of their own, no setup-uv
   with a cache, and no cache action at all.
 - relock-plan runs on ubuntu-latest. relock-push builds on the event's head SHA, recomputes
@@ -96,7 +96,7 @@ OIDC = {("odoo-cache.yml", "push")}
 # Hold the CI App's key, run none of the repository's code, and read the private
 # submodules' branch tips with the read-only App.
 SUBMODULE_TIPS = {("odoo-deps.yml", "project-update")}
-# Callers of a reusable workflow that may pass the CI App's key: devops-nix's
+# Callers of a reusable workflow that may pass the CI App's key: nix-devops's
 # Dependabot workflows, whose jobs that hold it run on hosted runners and run no PR code.
 PASS_KEY = {
     ("dependabot-auto-merge.yml", "auto-merge"),
@@ -311,7 +311,7 @@ for wf, names in HARDENED.items():
         installs = [
             i
             for i, s in enumerate(steps)
-            if uses(s) == "Avunu/devops-nix/.github/actions/standards-install"
+            if uses(s) == "Avunu/nix-devops/.github/actions/standards-install"
         ]
         assert len(installs) == (name in INSTALLERS[wf]), (wf, name, installs)
         for i in installs:
@@ -319,7 +319,7 @@ for wf, names in HARDENED.items():
             assert w.get("hardened") == "true", (wf, name, w)
             assert w.get("source") == "Avunu/odoo-nix", (wf, name, w)
             assert w.get("project") == "py/odoo_nix_tools", (wf, name, w)
-            assert w.get("git-sources") == "Avunu/devops-nix", (wf, name, w)
+            assert w.get("git-sources") == "Avunu/nix-devops", (wf, name, w)
             assert re.fullmatch(
                 r"[0-9a-f]{40}", steps[i]["uses"].split("@")[1].split()[0]
             ), steps[i]
@@ -363,7 +363,7 @@ check = index(
 download = index(steps, lambda s: uses(s) == "actions/download-artifact")
 install = index(
     steps,
-    lambda s: uses(s) == "Avunu/devops-nix/.github/actions/standards-install",
+    lambda s: uses(s) == "Avunu/nix-devops/.github/actions/standards-install",
 )
 verify = index(steps, lambda s: "odoo-nix verify-patch relock" in s.get("run", ""))
 assert (
@@ -382,7 +382,7 @@ assert [uses(s) for s in steps if uses(s)] == [
     "actions/checkout",
     "actions/download-artifact",
     "actions/checkout",
-    "Avunu/devops-nix/.github/actions/standards-install",
+    "Avunu/nix-devops/.github/actions/standards-install",
     "actions/create-github-app-token",
 ], [uses(s) for s in steps]
 pushes = [s["run"] for s in steps if "git push" in s.get("run", "")]
@@ -556,7 +556,7 @@ assert ps[0]["with"] == {
 }, ps[0]
 same = index(ps, lambda s: s.get("name") == "The plan ran on this commit")
 pinstall = index(
-    ps, lambda s: uses(s) == "Avunu/devops-nix/.github/actions/standards-install"
+    ps, lambda s: uses(s) == "Avunu/nix-devops/.github/actions/standards-install"
 )
 pdownload = index(ps, lambda s: uses(s) == "actions/download-artifact")
 pcheck = index(

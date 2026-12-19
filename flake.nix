@@ -19,8 +19,8 @@
     # (lib.secrets), the backup fetch layer (lib.backups) and the repository
     # checks (lib.checks). Its own inputs are nixpkgs and flake-parts, both
     # followed, so it adds one node to a consumer's lock.
-    devops-nix = {
-      url = "github:Avunu/devops-nix/release";
+    nix-devops = {
+      url = "github:Avunu/nix-devops/release";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-parts.follows = "flake-parts";
     };
@@ -44,7 +44,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # An addon's pnpm-lock.yaml as one fetch per package, by the integrity
-    # hashes the lock carries (devops-nix's lib.node passes it to
+    # hashes the lock carries (nix-devops's lib.node passes it to
     # pnpm2nix's lockfile.nix). A source tree, not a flake: its own inputs
     # would only add nodes to a consumer's lock.
     pnpm2nix = {
@@ -121,12 +121,12 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; }));
       # odoo-nix-tools, the `odoo-nix` command and odoo-init
       # (lib/standards/packages.nix), with standards-core from the
-      # devops-nix input at its locked rev.
+      # nix-devops input at its locked rev.
       standardsPackages =
         pkgs:
         import ./lib/standards/packages.nix {
           inherit pkgs base;
-          coreRev = inputs.devops-nix.rev or null;
+          coreRev = inputs.nix-devops.rev or null;
         };
       odooInit = pkgs: (standardsPackages pkgs).odooInit;
       # lib/standards/shell.nix over a checkout at `root` (a plain path): the
@@ -163,7 +163,7 @@
       };
       presets = builtins.fromJSON (builtins.readFile ./lib/odoo-presets.json);
 
-      base = inputs.devops-nix.lib;
+      base = inputs.nix-devops.lib;
 
       # The repo's own Nix files, for `nix fmt` and checks.nix-lint alike:
       # everything but templates/ (@PLACEHOLDERS@, not Nix that parses),
@@ -183,7 +183,7 @@
 
       # One small derivation per assertion: `nix flake check` names what
       # broke, and a slow Odoo run cannot mask a fast check. Every check is
-      # registered through devops-nix's lib.checks.mk (docs/conventions.md,
+      # registered through nix-devops's lib.checks.mk (docs/conventions.md,
       # Tests): checks.<system>.<x>, built as odoo-nix-<x>-check, or
       # vm-test-run-odoo-nix-<x> for a VM test.
       checksFor =
@@ -253,14 +253,14 @@
           cliPackage = cliPackage pkgs;
         };
 
-      # services.odoo-nix, with devops-nix's library as the module
+      # services.odoo-nix, with nix-devops's library as the module
       # argument `odooNixBase` (modules/nixos.nix takes the thread caps from
       # it) and its packages, by system, as `odooNixPackages` (pdfkiln, the PDF
       # renderer). The checks import this, not ./modules/nixos.nix alone.
       nixosModule = {
         imports = [ ./modules/nixos.nix ];
         _module.args.odooNixBase = base;
-        _module.args.odooNixPackages = inputs.devops-nix.packages;
+        _module.args.odooNixPackages = inputs.nix-devops.packages;
       };
     in
     {
@@ -283,7 +283,7 @@
           } config;
 
         # Composable Python package overrides for native-build packages:
-        # devops-nix's shared fixes one by one, and libsass.
+        # nix-devops's shared fixes one by one, and libsass.
         overrides = import ./lib/overrides.nix { pythonLib = base.python; };
 
         # The addons_path synthesis core, exposed for testing / advanced use.
@@ -302,7 +302,7 @@
           { system, root }: (standardsShellFor nixpkgs.legacyPackages.${system} { inherit root; }).lintShell;
       };
 
-      # checks.<system> (names: devops-nix docs/conventions.md, Tests):
+      # checks.<system> (names: nix-devops docs/conventions.md, Tests):
       #   addons-*, odoo-ini-*, odoo-ini-render               pure library tests (all systems)
       #   journald-formatter                                  the CLI's journald output (all systems)
       #   devwatch                                            the autoreload watcher's filter, ODOO_NIX_WATCH_EXCLUDE[_IF_COVERED] (all systems)
@@ -315,9 +315,9 @@
       #   relock                                              a project's `nix run .#relock`, offline (all systems)
       #   relock-stale-lock                                   it evaluates where the stale-lock audit stops the shell (Linux only)
       #   db-nocow                                            the dev datadir's btrfs NOCOW (Linux only)
-      #   nix-lint, shared-config                             devops-nix's repository checks (all systems)
+      #   nix-lint, shared-config                             nix-devops's repository checks (all systems)
       #   ci-pins, dependabot, check-names, env-vars, command-flags
-      #                                                       devops-nix's conformance checks (all systems)
+      #                                                       nix-devops's conformance checks (all systems)
       #   option-paths, config-blocks                         the same over the modules' options (Linux only)
       #   workflows                                           actionlint and zizmor on .github and the synced standards fixtures' (all systems)
       #   app-key-jobs                                        the reusable workflows' jobs that can hold the CI App's key or run the code, statically, and their patch, `verify-patch` and `moved` checks run (all systems)
@@ -423,7 +423,7 @@
           # odoo_journald (lib/journald.nix) needs neither Odoo nor the CLI's
           # click/rich, so it runs on plain interpreters: every one a preset
           # names, since it loads into Odoo's own. Against the graft as
-          # lib/python.nix puts it in the environments, with devops-nix's
+          # lib/python.nix puts it in the environments, with nix-devops's
           # core and hook beside it, and the CLI package that execs odoo-bin.
           journald-formatter = scriptCheck pkgs "journald-formatter" { } (
             lib.concatMapStrings (py: ''
@@ -443,11 +443,11 @@
           # What shell entry does about the project's submodules: checks out a
           # fresh clone's once, and past that touches nothing. Git only, with
           # file:// remotes standing in for GitHub.
-          # The devguard core (devops-nix, python/devguard): its own
+          # The devguard core (nix-devops, python/devguard): its own
           # tests against its stub product -- the hook, settings precedence,
           # the egress matrix and passage(), the mail transport -- on every
           # interpreter a preset names, since it loads into Odoo's
-          # (devops-nix docs/library.md, Python versions).
+          # (nix-devops docs/library.md, Python versions).
           devguard-core = base.devguard.check {
             inherit pkgs;
             product = "odoo-nix";
@@ -496,9 +496,9 @@
               grep -qxF 'WARNING odoo_devguard[egress] probe' warn.log
             '';
 
-          # devops-nix's backup fetch layer, which the `odoo` CLI
+          # nix-devops's backup fetch layer, which the `odoo` CLI
           # imports in-process: the base's own tests, on every interpreter a
-          # preset runs the CLI on (devops-nix docs/library.md, Python
+          # preset runs the CLI on (nix-devops docs/library.md, Python
           # versions).
           backups = base.backups.check {
             inherit pkgs;
@@ -611,7 +611,7 @@
               '';
 
           # .editorconfig, .pre-commit-config.yaml and ruff.toml carry the
-          # base's settings (devops-nix docs/conventions.md, Repository files).
+          # base's settings (nix-devops docs/conventions.md, Repository files).
           shared-config = base.checks.sharedConfig {
             inherit pkgs;
             src = ./.;
@@ -653,8 +653,8 @@
             ;
 
           # The three pins of the core agree (core DESIGN.md §10.3): flake.lock's
-          # devops-nix rev, py/odoo_nix_tools/pyproject.toml's
-          # standards-core URL and every Avunu/devops-nix/...@sha in
+          # nix-devops rev, py/odoo_nix_tools/pyproject.toml's
+          # standards-core URL and every Avunu/nix-devops/...@sha in
           # .github/**. Offline; check.yml's standards-core-pins job adds the
           # reachability from main or a v* tag (network). `nix run .#bump-base`
           # moves all of them.
@@ -663,13 +663,13 @@
             src = ./.;
             product = "odoo-nix";
             owner = "Avunu";
-            input = "devops-nix";
+            input = "nix-devops";
           };
 
           # `nix run .#bump-base`'s rewrite (lib/standards/bump_base.py), offline:
           # over a copy of .github/**, py/odoo_nix_tools/pyproject.toml and
           # flake.lock, a made-up commit replaces every live pin (each
-          # uncommented `Avunu/devops-nix/...@<sha>` and the
+          # uncommented `Avunu/nix-devops/...@<sha>` and the
           # standards-core URL) and nothing commented out; the pins check
           # refuses the result until flake.lock names the same commit, then
           # passes.
@@ -687,17 +687,17 @@
             in
             scriptCheck pkgs "bump-base" { tools = [ pkgs.jq ]; } ''
               cp -r --no-preserve=mode ${src} tree
-              node='.nodes[.nodes.root.inputs["devops-nix"]].locked.rev'
+              node='.nodes[.nodes.root.inputs["nix-devops"]].locked.rev'
               old=$(jq -r "$node" tree/flake.lock)
               new=0123456789abcdef0123456789abcdef01234567
               pins() {
                 ${core}/bin/python -m standards_core.testing.pins --root tree \
-                  --owner Avunu --input devops-nix
+                  --owner Avunu --input nix-devops
               }
               live() {
-                grep -rhE '^[^#]*Avunu/devops-nix/[^@[:space:]]+@[0-9a-f]{40}' tree/.github
+                grep -rhE '^[^#]*Avunu/nix-devops/[^@[:space:]]+@[0-9a-f]{40}' tree/.github
               }
-              printf '      # uses: Avunu/devops-nix/.github/actions/x@%s # v0\n' \
+              printf '      # uses: Avunu/nix-devops/.github/actions/x@%s # v0\n' \
                 "$old" >>tree/.github/workflows/check.yml
               before=$(live | wc -l)
               ${pkgs.python3}/bin/python -I ${./lib/standards/bump_base.py} tree "$new" "made up"
@@ -706,7 +706,7 @@
               echo "live pins in .github: $before; moved: $moved and $url standards-core URL"
               [ "$before" -ge 18 ] && [ "$moved" -eq "$before" ] && [ "$url" -eq 1 ]
               refute grep -q "$old" <(live)
-              grep -qF "# uses: Avunu/devops-nix/.github/actions/x@$old # v0" \
+              grep -qF "# uses: Avunu/nix-devops/.github/actions/x@$old # v0" \
                 tree/.github/workflows/check.yml
               refute pins
               jq --arg new "$new" "$node = \$new" tree/flake.lock >lock
@@ -988,7 +988,7 @@
                   ${./templates/project/.envrc} odoo-nix
               '';
 
-          # odoo-nix-sources (devops-nix's lib.sources, configured in
+          # odoo-nix-sources (nix-devops's lib.sources, configured in
           # lib/shell-tools.nix): odoo-nix's acceptance test of it.
           sources =
             scriptCheck pkgs "sources"
@@ -1003,7 +1003,7 @@
                 bash ${./tests/sources.sh} ${lib.getExe (shellTools pkgs).sources}
               '';
 
-          # odoo-nix-repair: devops-nix's lib.sources repair, as this
+          # odoo-nix-repair: nix-devops's lib.sources repair, as this
           # flake configures it (tests/repair.sh).
           repair =
             scriptCheck pkgs "repair"
@@ -1017,7 +1017,7 @@
               '';
         }
         // lib.optionalAttrs isLinux {
-          # The dev datadir's btrfs NOCOW attribute (devops-nix's
+          # The dev datadir's btrfs NOCOW attribute (nix-devops's
           # lib.dbNocow, configured in lib/shell-tools.nix): arranged for a
           # datadir initdb has yet to create, reported on one holding a
           # cluster, and the one-off copy that fixes that. The base's own
@@ -1034,7 +1034,7 @@
                 ];
               }
               ''
-                bash ${inputs.devops-nix}/tests/db-nocow.sh \
+                bash ${inputs.nix-devops}/tests/db-nocow.sh \
                   ${lib.getExe (shellTools pkgs).dbNocow} parent pidfile odoo-nix
               '';
         }
@@ -1173,7 +1173,7 @@
             }
           )
         )
-        # `odoo ui` (devops-nix's lib.tui): the 19.0 fixture shell's
+        # `odoo ui` (nix-devops's lib.tui): the 19.0 fixture shell's
         # spec, the store's plugin over a workspace and the real OCA data, the
         # command catalogs it builds, the CLI's dispatch to it, and the TUI
         # headless; then the program itself, which refuses to start without a
@@ -1243,11 +1243,11 @@
           pdf-hardened = (checksFor pkgs).nixosTest "pdf-hardened" (
             import ./tests/pdf-hardened.nix {
               inherit pkgs base;
-              pdfkiln = inputs.devops-nix.packages.${pkgs.stdenv.hostPlatform.system}.pdfkiln;
+              pdfkiln = inputs.nix-devops.packages.${pkgs.stdenv.hostPlatform.system}.pdfkiln;
             }
           );
         }
-        # devops-nix's conformance checks (docs/conventions.md, Tests):
+        # nix-devops's conformance checks (docs/conventions.md, Tests):
         # ci-pins, dependabot, check-names, env-vars and command-flags; and on
         # Linux, where the modules are evaluated, option-paths and
         # config-blocks.
@@ -1436,14 +1436,14 @@
             );
             meta.description = "Re-lock the standards fixtures' tools (tools/uv.lock, package-lock.json)";
           };
-          # `nix run .#bump-base -- REV [COMMENT]`: move every devops-nix
+          # `nix run .#bump-base -- REV [COMMENT]`: move every nix-devops
           # pin (flake.lock, the standards-core URL, the .github/** actions and
           # workflows, the dev uv.lock) to one commit (needs network; never runs
           # in a check). checks.standards-core-pins compares them.
           bump-base = {
             type = "app";
             program = pkgs.lib.getExe (import ./lib/standards/bump-base.nix { inherit pkgs; });
-            meta.description = "Move every devops-nix (standards-core) pin to one commit";
+            meta.description = "Move every nix-devops (standards-core) pin to one commit";
           };
           # `nix run .#standards-core-pins [-- --reachable URL]`: checks.standards-core-pins
           # on the work tree; with --reachable (check.yml), the pinned commit must also be
@@ -1458,11 +1458,11 @@
                   root="$(git rev-parse --show-toplevel)"
                   exec ${
                     pkgs.python3.withPackages (_: [ (base.standards.package { inherit pkgs; }) ])
-                  }/bin/python -m standards_core.testing.pins --root "$root" --owner Avunu --input devops-nix "$@"
+                  }/bin/python -m standards_core.testing.pins --root "$root" --owner Avunu --input nix-devops "$@"
                 '';
               }
             );
-            meta.description = "Check that every devops-nix (standards-core) pin names one commit";
+            meta.description = "Check that every nix-devops (standards-core) pin names one commit";
           };
           # `nix run .#relock-odoo-ls`: regenerate lib/odoo-ls-Cargo.lock against
           # the pinned odoo-ls-src input (needs network; never runs in a check).

@@ -1,4 +1,4 @@
-# The dev shell's commands that come from devops-nix (docs/library.md,
+# The dev shell's commands that come from nix-devops (docs/library.md,
 # Development shell), configured for odoo-nix in one place: modules/devenv.nix, the scaffolder
 # (lib/init.nix) and the flake's checks all take them from here.
 #
@@ -27,11 +27,11 @@
 #   odoo-nix-banner     lib.banner.command: the welcome banner, from a JSON spec
 #                       (lib.banner.script).
 #
-#   import ./lib/shell-tools.nix { inherit pkgs; base = inputs.devops-nix.lib; python = cfg.python; }
+#   import ./lib/shell-tools.nix { inherit pkgs; base = inputs.nix-devops.lib; python = cfg.python; }
 {
   pkgs,
   base,
-  # The tools' interpreter (devops-nix docs/library.md, Python
+  # The tools' interpreter (nix-devops docs/library.md, Python
   # versions: out-of-process tools).
   # The dev shell passes the project's, so the shell carries no second one.
   python ? pkgs.python3,
