@@ -1,0 +1,304 @@
+name: odoo-e2e
+
+# The `e2e` gate of a repository on odoo-nix's standards (docs/standards/ci.md, docs/development/
+# browser-tests.md), reusable: the caller's job is named `ci`, so the check reads `ci / e2e`. A
+# checkout has it when `tests.e2e-suite` names its Playwright suite.
+#
+# The checkout, its submodules (the same read-only App rules as odoo-test.yml: this job runs the
+# pull request's code too, and is never given the CI App's key) and the niks3 cache read are
+# odoo-test.yml's. Then `ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate e2e` builds
+# the deployable Odoo (.#e2eServer) and the suite (.#e2e), installs modules.txt and
+# tests.e2e-modules into a throwaway database, serves it on two free ports and runs the browser
+# tests against it with nixpkgs' Playwright and Chromium. A failing test is an `::error` on its
+# line and a row in the job summary's table; nix-devops's playwright-report action uploads the
+# HTML report and the traces of what failed (`e2e` artifact) and, on a failure, the summary for
+# the pull request's check report (`failures-e2e`).
+
+on:
+  workflow_call:
+    inputs:
+      integration-branch:
+        description: the checkout's integration branch
+        type: string
+        default: develop
+      runs-on:
+        description: >-
+          The runner, as JSON: a label or a list of labels (`["self-hosted", "nixos"]`). A pull
+          request from a fork always runs on ubuntu-latest.
+        type: string
+        default: '["ubuntu-latest"]'
+      test-timeout-minutes:
+        description: ci.test-timeout-minutes (the e2e gate takes the test gate's limit)
+        type: number
+        default: 60
+      submodule-client-id:
+        description: >-
+          ci.submodule-app: the client ID (an Actions variable) of a GitHub App with Contents
+          read and no other permission, installed on the private submodules' repositories;
+          empty for none. Never the CI App (ci.github-app): this job runs the pull request's
+          code, and an App that can write is refused.
+        type: string
+        default: ""
+      nix-cache:
+        description: >-
+          ci.nix-cache: "" for none, or "niks3:<audience>", the project's niks3 cache (its
+          audience, as `avc cache show` prints it). Read here; odoo-cache.yml pushes.
+        type: string
+        default: ""
+      nix-cache-key:
+        description: >-
+          The cache's public key (`<name>:<base64>`); empty when the flake's nixConfig lists
+          it.
+        type: string
+        default: ""
+    secrets:
+      SUBMODULE_PRIVATE_KEY:
+        description: >-
+          ci.submodule-app: that App's private key (PEM). A Dependabot run sees only
+          Dependabot secrets: store it there too.
+        required: false
+      NIX_CACHE_URL:
+        description: >-
+          ci.nix-cache: the cache's URL, its read credential; optional when the flake's
+          nixConfig lists it.
+        required: false
+
+permissions: {}
+
+env:
+  FORCE_COLOR: "1"
+
+jobs:
+  e2e:
+    name: e2e
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(inputs.runs-on) }}
+    timeout-minutes: ${{ inputs.test-timeout-minutes }}
+    permissions:
+      contents: read # the checkout
+    steps:
+      # A self-hosted runner reuses $RUNNER_TEMP and the workspace, and an interrupted job leaves
+      # read-only files there (copies out of the Nix store) that the runner's cleanup and checkout
+      # cannot remove: clear $RUNNER_TEMP, keeping the runner's _* files, and make the workspace
+      # writable for checkout to clean. The working directory is $RUNNER_TEMP, which always exists.
+      - if: runner.environment != 'github-hosted'
+        name: Clear what an earlier job left in the runner's temp dir and workspace
+        working-directory: ${{ runner.temp }}
+        run: |
+          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 ! -name '_*' ! -type l -exec chmod -R u+w {} +
+          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 ! -name '_*' -exec rm -rf {} +
+          if [ -d "$GITHUB_WORKSPACE" ]; then
+            find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 ! -type l -exec chmod -R u+w {} +
+          fi
+
+      # A project's flake takes more than a GitHub-hosted runner has free: Nix clones each
+      # submodule's full history itself (OCB's alone is many GiB), then builds the shell.
+      - if: runner.environment == 'github-hosted'
+        name: Free disk space on the GitHub-hosted runner
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The key is in this job, which runs the pull request's code: a key with no client ID
+      # stops it.
+      - id: app
+        name: Whether the caller passes a submodule App
+        env:
+          ENABLED: ${{ secrets.SUBMODULE_PRIVATE_KEY != '' }}
+          CLIENT_ID: ${{ inputs.submodule-client-id }}
+        run: |
+          if [ "$ENABLED" = true ] && [ -z "$CLIENT_ID" ]; then
+            echo "::error::SUBMODULE_PRIVATE_KEY is passed with no submodule-client-id: this job runs the pull request's code, so the key's App is checked first, and that takes its client ID (ci.submodule-app names both)"
+            exit 1
+          fi
+          echo "enabled=$ENABLED" >> "$GITHUB_OUTPUT"
+
+      # Whatever the names, the key may be another App's (the CI App's, its values copied under
+      # new names): the App it signs for is checked before anything of the pull request's
+      # runs, whether or not a submodule needs a token. A token of its installation on the
+      # owner (Metadata read only) names the App, and an App that can do more than read
+      # contents stops the job. The job holds the key, so the token gives it nothing more.
+      - if: steps.app.outputs.enabled == 'true'
+        id: app-check
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.submodule-client-id }}
+          private-key: ${{ secrets.SUBMODULE_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }} # zizmor: ignore[github-app] Metadata read, to name the App
+          permission-metadata: read
+
+      - if: steps.app.outputs.enabled == 'true'
+        name: Refuse a submodule App that can write
+        env:
+          GH_TOKEN: ${{ steps.app-check.outputs.token }}
+          SLUG: ${{ steps.app-check.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          granted="$(gh api "apps/$SLUG" --jq '.permissions | to_entries[] | select((.key != "contents" and .key != "metadata") or .value != "read") | "\(.key): \(.value)"')"
+          if [ -n "$granted" ]; then
+            echo "::error::ci.submodule-app's key is $SLUG's, which can do more than read contents ($(paste -sd, <<<"$granted")): this job runs the pull request's code, so it takes an App with Contents read only, never the CI App"
+            exit 1
+          fi
+          echo "ci.submodule-app is $SLUG: Contents read only"
+
+      # Contents read on the owner's repositories the submodules name that GITHUB_TOKEN cannot
+      # read (the private and internal ones), no other: the App is installed on those, and a
+      # token asked for a repository it is not installed on is refused (HTTP 422). None of
+      # them: no token, and the submodules are fetched with GITHUB_TOKEN.
+      - if: steps.app.outputs.enabled == 'true'
+        id: repos
+        name: The owner's private repositories the submodules name
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          repos=()
+          if [ -f .gitmodules ]; then
+            while read -r _ url; do
+              name=""
+              if [[ "${url,,}" =~ ^(https://|ssh://git@|git@)github\.com[:/]${OWNER,,}/([^/]+)$ ]]; then
+                name="${BASH_REMATCH[2]%.git}"
+              elif [[ "$url" =~ ^\.\./([^/]+)$ ]]; then
+                name="${BASH_REMATCH[1]%.git}"
+              fi
+              if [ -n "$name" ]; then
+                if [ "$(gh api "repos/$OWNER/$name" --jq .visibility 2>/dev/null || true)" != public ]; then
+                  repos+=("$name")
+                fi
+              fi
+            done < <(git config --file .gitmodules --get-regexp '^submodule\..*\.url$')
+          fi
+          echo "repositories=$(IFS=,; echo "${repos[*]}")" >> "$GITHUB_OUTPUT"
+
+      - if: steps.repos.outputs.repositories != ''
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.submodule-client-id }}
+          private-key: ${{ secrets.SUBMODULE_PRIVATE_KEY }}
+          repositories: ${{ steps.repos.outputs.repositories }}
+          permission-contents: read
+
+      # Through a header given to this step's git commands only (nothing is written to
+      # .git/config).
+      - name: The submodules
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          ENABLED: ${{ steps.app-token.outputs.token != '' }}
+        run: |
+          set -euo pipefail
+          GIT_CONFIG_COUNT=1
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          echo "::add-mask::$GIT_CONFIG_VALUE_0"
+          git submodule sync --recursive
+          # A hosted runner starts empty each time and only needs the files: history here would
+          # sit beside the copy Nix clones. A self-hosted runner keeps its clones between jobs.
+          depth=()
+          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
+            depth=(--depth 1)
+          fi
+          if ! git submodule update --init --recursive --force "${depth[@]}"; then
+            if [ "$ENABLED" != true ]; then
+              echo "::error::a submodule could not be fetched with GITHUB_TOKEN, which reads this repository and public ones only: for a private submodule, pass ci.submodule-app (an App with Contents read only, never the CI App, installed on that submodule's repository)"
+            fi
+            exit 1
+          fi
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        if: runner.environment == 'github-hosted'
+        with:
+          determinate: false
+
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        if: runner.environment == 'github-hosted'
+        with:
+          diagnostic-endpoint: ""
+          use-flakehub: false
+
+      # The niks3 caches (ci.nix-cache), read only: after the installer, since the action
+      # appends to NIX_CONFIG for the steps after it.
+      - if: inputs.nix-cache != ''
+        name: Whether nix-cache is niks3:<audience>
+        env:
+          CACHE: ${{ inputs.nix-cache }}
+        run: |
+          case "$CACHE" in
+            niks3:?*) ;;
+            *) echo "::error::nix-cache must be empty or niks3:<audience>, not $CACHE"; exit 1 ;;
+          esac
+
+      - if: inputs.nix-cache != ''
+        uses: Avunu/nix-devops/.github/actions/nix-cache@ce5848d0e091f8d2b7a2492de55d36b8e7f762a8 # nix-devops ce5848d0e091f8d2b7a2492de55d36b8e7f762a8
+        with:
+          substituters: ${{ secrets.NIX_CACHE_URL }}
+          public-keys: ${{ inputs.nix-cache-key }}
+
+      # The shell's ports are a base plus an offset hashed from the project's name (nix-devops
+      # docs/conventions.md, Ports), so every job of one project asks for the same ones. Jobs that
+      # run side by side on one self-hosted host (a Dependabot burst opens a pull request each) then
+      # meet on them: the second Odoo dies with "Port 10315 is in use by another program" before
+      # one test has run. So each job picks an offset of its own, which the shell reads from
+      # ODOO_NIX_PORT_OFFSET: a hash of the run, attempt and runner, as the place to start, then the
+      # first offset from there whose five ports nothing on the host holds. Two jobs choosing in the
+      # same moment can still agree, but only when their hashes do (1 in 900); a GitHub-hosted
+      # runner is alone on its machine and finds its start free.
+      - if: env.ODOO_NIX_PORT_OFFSET == ''
+        name: A port offset no other job on this host holds
+        env:
+          SEED: ${{ github.repository }}/${{ github.run_id }}/${{ github.run_attempt }}/${{ runner.name }}
+        run: |
+          set -euo pipefail
+          # modules/devenv.nix, odoo-nix.ports bases: http, gevent, db, smtp, mailUi.
+          bases=(10000 11000 12000 13000 14000)
+
+          # Whether something listens on the port, or a throwaway PostgreSQL cluster's socket
+          # (<tmp>/odoo-nix-pg-*/.s.PGSQL.<port>) carries it: that one is a file, not a listener.
+          in_use() {
+            (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 0
+            compgen -G "${TMPDIR:-/tmp}/odoo-nix-pg-*/.s.PGSQL.$1" >/dev/null && return 0
+            compgen -G "/tmp/odoo-nix-pg-*/.s.PGSQL.$1" >/dev/null && return 0
+            return 1
+          }
+
+          start=$(( 16#$(printf '%s' "$SEED" | sha256sum | cut -c1-4) % 900 ))
+          for ((i = 0; i < 900; i++)); do
+            offset=$(( (start + i) % 900 ))
+            free=1
+            for base in "${bases[@]}"; do
+              if in_use $(( base + offset )); then
+                free=0
+                break
+              fi
+            done
+            if [ "$free" = 1 ]; then
+              echo "ODOO_NIX_PORT_OFFSET=$offset" >> "$GITHUB_ENV"
+              echo "port offset $offset (http $(( bases[0] + offset ))), starting from $start"
+              exit 0
+            fi
+          done
+          echo "::error::every port offset from 0 to 899 has a port in use on this host"
+          exit 1
+
+      - name: odoo-nix gate e2e
+        env:
+          ODOO_NIX_CI: "1"
+        run: nix develop --no-pure-eval -c odoo-nix gate e2e --format github
+
+      - if: ${{ !cancelled() }}
+        uses: Avunu/nix-devops/.github/actions/playwright-report@ce5848d0e091f8d2b7a2492de55d36b8e7f762a8 # nix-devops ce5848d0e091f8d2b7a2492de55d36b8e7f762a8
+        with:
+          output-dir: .odoo-nix/e2e/report
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-e2e
+          path: |
+            .odoo-nix/gate/e2e.json
+            .odoo-nix/e2e/install.log
+            .odoo-nix/e2e/odoo.log
+          if-no-files-found: ignore

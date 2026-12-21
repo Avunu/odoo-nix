@@ -196,11 +196,12 @@ PRODUCT = Product(
         rollout_steps=(("nix", "run", "--no-pure-eval", ".#relock"),),
     ),
     ci=CiConfig(
-        gates=("pr-policy", "lint", "test"),
+        gates=("pr-policy", "lint", "test", "e2e"),
         check_context="ci / {gate}",
         contexts=(
             ("ci / lint", "ci.yml"),
             ("ci / test", "ci.yml"),
+            ("ci / e2e", "ci.yml"),
             ("ci / pr-policy", "pr-policy.yml"),
         ),
         labels=MappingProxyType(

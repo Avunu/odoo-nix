@@ -13,6 +13,7 @@
 #             each over the copied tree, and lib/python.nix builds a
 #             whool-packaged addon's wheel from it
 #   command   odoo-nix-node {list,install,build,watch}
+#   modulesFor  a target's node_modules by its key (a browser test suite's)
 #   managers  the package managers some target installs with, for the shell
 #   hasWatch  whether any target has a watch script
 #
@@ -51,6 +52,19 @@ let
   # fix (lib.node.modules) rather than ship the addon unbuilt.
   buildable = lib.filter node.builds (found.targets ++ found.lockless);
 
+  modulesOf =
+    target:
+    node.modules {
+      inherit
+        pkgs
+        label
+        nodejs
+        target
+        pnpm2nix
+        ;
+      overrides = overrides.${target.key} or { };
+    };
+
   buildOf =
     target:
     node.build {
@@ -60,16 +74,7 @@ let
         nodejs
         target
         ;
-      nodeModules = node.modules {
-        inherit
-          pkgs
-          label
-          nodejs
-          target
-          pnpm2nix
-          ;
-        overrides = overrides.${target.key} or { };
-      };
+      nodeModules = modulesOf target;
     };
 
   everyTarget = found.targets ++ found.lockless;
@@ -97,6 +102,16 @@ in
   inherit (found) targets covered lockless;
 
   builds = lib.listToAttrs (map (t: lib.nameValuePair t.key (buildOf t)) buildable);
+
+  # A target's node_modules by its key (`custom/acme_ui`), for a browser test
+  # suite in it (lib.playwright.mkSuite); null for a key that is no target,
+  # or one with nothing to install.
+  modulesFor =
+    key:
+    let
+      target = lib.findFirst (t: t.key == key) null everyTarget;
+    in
+    if target == null then null else modulesOf target;
 
   command = node.command {
     inherit
