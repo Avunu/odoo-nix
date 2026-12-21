@@ -11,12 +11,13 @@ runs its CLI, for the key jobs' patch checks.
   AVUNU_CI_PRIVATE_KEY) runs on ubuntu-latest, written so; the set of them is pinned here,
   and none of them runs the repository's code (no nix, npm, yarn, node, git submodule).
 - The jobs that run the repository's code and fetch private submodules (odoo-test's test,
-  odoo-deps' project-update-plan) take SUBMODULE_PRIVATE_KEY only. Whenever it is passed,
+  odoo-e2e's e2e, odoo-deps' project-update-plan) take SUBMODULE_PRIVATE_KEY only. Whenever it is passed,
   they first mint a metadata:read token of its installation on the owner and refuse an App
   that can do more (and a key with no client ID), before any of that code runs and
   whether or not a submodule needs a token; then a contents:read token for the owner's
   submodule repositories GITHUB_TOKEN cannot read (none: no token) fetches them.
-  odoo-test.yml declares no APP_PRIVATE_KEY, and the ci.yml template passes it none.
+  odoo-test.yml and odoo-e2e.yml declare no APP_PRIVATE_KEY, and the ci.yml template
+  passes them none.
   odoo-cache's push fetches them the same way, and is the one reusable job with an OIDC
   token (`id-token: write`), on the integration branch's push and schedule only.
   project-update, which runs none of it, mints the same read token to read the private
@@ -87,6 +88,7 @@ INSTALLERS = {
 # Run the repository's code; fetch private submodules with the read-only App only.
 SUBMODULE = {
     ("odoo-test.yml", "test"),
+    ("odoo-e2e.yml", "e2e"),
     ("odoo-deps.yml", "project-update-plan"),
     ("odoo-cache.yml", "push"),
 }
