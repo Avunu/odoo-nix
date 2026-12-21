@@ -749,11 +749,15 @@ class E2E(GateCase):
         'tests.e2e-dev-mode = "xml"\n'
     )
 
-    def e2e_project(self, settings: str = SETTINGS, modules_txt: str | None = None) -> Path:
+    def e2e_project(
+        self, settings: str = SETTINGS, modules_txt: str | None = None
+    ) -> Path:
         root = self.project()
         config = root / "pyproject.toml"
         config.write_text(
-            config.read_text().replace("[tool.odoo-nix]\n", f"[tool.odoo-nix]\n{settings}", 1)
+            config.read_text().replace(
+                "[tool.odoo-nix]\n", f"[tool.odoo-nix]\n{settings}", 1
+            )
         )
         if modules_txt is not None:
             (root / "modules.txt").write_text(modules_txt)
@@ -804,11 +808,15 @@ class E2E(GateCase):
         fake = Fake()
         code, report = self.gate(root, "e2e", fake)
         self.assertEqual(code, 0)
-        self.assertEqual({s["reason"] for s in report["steps"]}, {"tests.e2e-suite is unset"})
+        self.assertEqual(
+            {s["reason"] for s in report["steps"]}, {"tests.e2e-suite is unset"}
+        )
         self.assertEqual(fake.calls, [])
 
     def test_runs_the_suite_against_the_build(self) -> None:
-        root = self.e2e_project(modules_txt="fixture_sale\n# a comment\n\nfixture_demo\n")
+        root = self.e2e_project(
+            modules_txt="fixture_sale\n# a comment\n\nfixture_demo\n"
+        )
         suite = self.suite(root)
         fake = Fake()
         code, report, spawned, probed = self.run_e2e(root, fake)
@@ -897,7 +905,9 @@ class E2E(GateCase):
     def test_a_server_that_exits_or_never_answers(self) -> None:
         root = self.e2e_project()
         self.suite(root)
-        code, report, _, _ = self.run_e2e(root, Fake(), server=FakeServer(exit_code=255))
+        code, report, _, _ = self.run_e2e(
+            root, Fake(), server=FakeServer(exit_code=255)
+        )
         self.assertEqual(code, 1)
         serve = next(s for s in report["steps"] if s["name"] == "serve")
         self.assertIn("Odoo exited 255", serve["reason"])
@@ -920,7 +930,9 @@ class E2E(GateCase):
 
         on = {"tests": True}
         facts = {"installable": ["a"]}
-        self.assertIn("e2e", context.gates(on, {"tests": {"e2e-suite": "custom/app"}}, facts))
+        self.assertIn(
+            "e2e", context.gates(on, {"tests": {"e2e-suite": "custom/app"}}, facts)
+        )
         self.assertNotIn("e2e", context.gates(on, {"tests": {}}, facts))
         self.assertNotIn(
             "e2e", context.gates({"tests": False}, {"tests": {"e2e-suite": "x"}}, facts)

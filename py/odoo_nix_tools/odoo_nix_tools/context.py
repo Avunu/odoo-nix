@@ -92,7 +92,8 @@ def gates(
         "pr-policy": _on(modules, "commits") or _on(modules, "releases"),
         "lint": any(_on(modules, m) for m in LINT_MODULES),
         "test": _on(modules, "tests") and bool(tested),
-        "e2e": _on(modules, "tests") and bool((cfg.get("tests") or {}).get("e2e-suite")),
+        "e2e": _on(modules, "tests")
+        and bool((cfg.get("tests") or {}).get("e2e-suite")),
     }
     return [gate for gate in GATES if on[gate]]
 

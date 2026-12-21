@@ -44,9 +44,9 @@ import contextlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
-import socket
 import tempfile
 import time
 import urllib.error
@@ -678,7 +678,7 @@ def default_spawn(
 
 def default_probe(url: str) -> bool:
     try:
-        with urllib.request.urlopen(url, timeout=5) as response:  # noqa: S310 (loopback)
+        with urllib.request.urlopen(url, timeout=5) as response:
             return 200 <= response.status < 300
     except (urllib.error.URLError, OSError):
         return False
@@ -789,6 +789,7 @@ def _stop_server(ctx: GateContext) -> None:
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait()
+
 
 # The test gate's steps that run with no tested addon: `modules` finds them, and
 # `odoo-ls` checks the code, not the tests.
