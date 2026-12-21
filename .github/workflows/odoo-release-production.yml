@@ -147,7 +147,7 @@ jobs:
       # and as a wheel, standards-core from Avunu/nix-devops at the revision that lock
       # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
       # App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@dd62474cbbc6c38f528fbd97975226d65bf7ea52 # v1.18.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -269,7 +269,7 @@ jobs:
           node-version: ${{ inputs.node-version }}
           package-manager-cache: false
 
-      - uses: Avunu/nix-devops/.github/actions/standards-install@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@dd62474cbbc6c38f528fbd97975226d65bf7ea52 # v1.18.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -333,7 +333,7 @@ jobs:
       # every dependency from that revision's py/odoo_nix_tools/uv.lock by hash and as a wheel,
       # standards-core from Avunu/nix-devops at the revision that lock names, with a
       # pinned uv and no uv cache (standards-install's `hardened`). Before the App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@7af5d1bff12ad92fb0063ff38b9e08d2d1317658 # v1.15.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@dd62474cbbc6c38f528fbd97975226d65bf7ea52 # v1.18.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix

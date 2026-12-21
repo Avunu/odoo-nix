@@ -128,7 +128,6 @@ PRODUCT = Product(
         init_app="odoo-init",
         version_file="version.txt",
         tool_python="3.12",
-        base_input="nix-devops",
     ),
     pins=Pins(
         dir=".odoo-nix/pins",
