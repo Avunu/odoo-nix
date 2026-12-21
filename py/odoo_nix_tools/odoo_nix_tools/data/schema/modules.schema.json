@@ -220,6 +220,28 @@
             "type": "boolean",
             "default": true,
             "description": "Fail the test gate on unexpected warnings and errors in Odoo's log."
+          },
+          "e2e-suite": {
+            "type": "string",
+            "default": "",
+            "description": "The browser tests' directory, relative to the root: a JavaScript target with a Playwright config. Set, it turns the e2e gate on (`ci / e2e`), which runs the suite against the deployable build (packages.e2e, packages.e2eServer). \"\" means no browser tests."
+          },
+          "e2e-modules": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "description": "The modules the e2e gate installs as well as modules.txt's (or the installable addons): the demo data and sign-ins the tests use."
+          },
+          "e2e-include": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "description": "Other paths the suite reads, relative to the root, packaged with it at the same place."
+          },
+          "e2e-dev-mode": {
+            "type": "string",
+            "default": "",
+            "description": "The e2e gate's server runs with --dev=<this> when set: what a project's code reads to relax a sign-in step only a person can pass."
           }
         }
       },

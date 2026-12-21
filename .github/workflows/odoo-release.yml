@@ -90,7 +90,7 @@ jobs:
       # and as a wheel, standards-core from Avunu/nix-devops at the revision that lock
       # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
       # App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@dd62474cbbc6c38f528fbd97975226d65bf7ea52 # v1.18.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -137,7 +137,7 @@ jobs:
 
       # The push authenticates with the App's token through a header given to the
       # action's git commands only (nothing is written to .git/config).
-      - uses: Avunu/nix-devops/.github/actions/standards-release-ff@dd62474cbbc6c38f528fbd97975226d65bf7ea52 # v1.18.0
+      - uses: Avunu/nix-devops/.github/actions/standards-release-ff@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           cli: odoo-nix
           release-branch: ${{ inputs.release-branch }}

@@ -238,7 +238,7 @@ jobs:
           echo "audience=${CACHE#niks3:}" >> "$GITHUB_OUTPUT"
 
       # After the installer: the action appends to NIX_CONFIG for the steps after it.
-      - uses: Avunu/nix-devops/.github/actions/nix-cache@dd62474cbbc6c38f528fbd97975226d65bf7ea52 # v1.18.0
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ inputs.nix-cache-key }}
@@ -254,7 +254,7 @@ jobs:
           nix print-dev-env --no-pure-eval -L --profile "$RUNNER_TEMP/shell" > /dev/null
           readlink -f "$RUNNER_TEMP/shell" > "$RUNNER_TEMP/out-paths"
 
-      - uses: Avunu/nix-devops/.github/actions/nix-cache@dd62474cbbc6c38f528fbd97975226d65bf7ea52 # v1.18.0
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           push: ${{ runner.temp }}/out-paths
           url: ${{ secrets.NIX_CACHE_URL }}

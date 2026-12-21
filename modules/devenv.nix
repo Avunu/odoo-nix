@@ -764,6 +764,55 @@ in
           '';
         };
 
+        # The browser tests (docs/development/browser-tests.md): a Playwright
+        # suite in one of the project's JavaScript targets, packaged as
+        # packages.e2e (nix-devops's lib.playwright.mkSuite) for the e2e gate
+        # and for services.odoo-nix.e2e. The defaults are the project's
+        # pyproject.toml, `[tool.odoo-nix] tests.e2e-*`, which the gate reads
+        # too, so the two agree.
+        e2e =
+          let
+            pyproject = config.odoo-nix.workspaceRoot + "/pyproject.toml";
+            tests =
+              if builtins.pathExists pyproject then
+                ((builtins.fromTOML (builtins.readFile pyproject)).tool.odoo-nix.tests or { })
+              else
+                { };
+          in
+          {
+            suite = mkOption {
+              type = types.nullOr types.str;
+              default = tests.e2e-suite or null;
+              defaultText = lib.literalMD "`tests.e2e-suite` in pyproject.toml's `[tool.odoo-nix]`";
+              example = "custom/acme_app";
+              description = ''
+                The directory of the suite, relative to the workspace root:
+                the one with its Playwright config and package.json (a
+                JavaScript target, whose node_modules the suite runs with).
+                Null: no browser tests, and no packages.e2e.
+              '';
+            };
+            config = mkOption {
+              type = types.str;
+              default = tests.e2e-config or "playwright.config.ts";
+              description = "The suite's Playwright config, in its directory.";
+            };
+            include = mkOption {
+              type = types.listOf types.str;
+              default = tests.e2e-include or [ ];
+              example = [ "custom/acme_demo/seed.py" ];
+              description = "Other files or directories of the workspace the suite reads, relative to the root: copied to the same place, so a relative path from the suite still finds them.";
+            };
+            exclude = mkOption {
+              type = types.listOf types.str;
+              default = [
+                "dist"
+                "static"
+              ];
+              description = "Names never copied with the suite, as well as what an install, a run and a report leave: the app's build, which the tests reach through Odoo.";
+            };
+          };
+
         ide = {
           enable = mkOption {
             type = types.bool;
@@ -1156,6 +1205,48 @@ in
           inherit (cfg) pythonLibraries;
           extraOverrides = cfg.pythonOverrides;
           nodeBuilds = nodeLib.builds;
+        };
+
+        e2eSuite = inputs.nix-devops.lib.playwright.mkSuite {
+          inherit pkgs;
+          label = "odoo-nix";
+          inherit (cfg) name nodejs;
+          workspace = cfg.workspaceRoot;
+          root = cfg.e2e.suite;
+          inherit (cfg.e2e) config include exclude;
+          nodeModules = nodeLib.modulesFor cfg.e2e.suite;
+        };
+
+        e2eServerConf = odooIni.generate "odoo-e2e.conf" (
+          removeAttrs cfg.settings [ "_module" ]
+          // {
+            options =
+              removeAttrs cfg.settings.options [
+                "db_host"
+                "db_port"
+                "db_user"
+                "db_password"
+                "db_name"
+                "data_dir"
+                "http_port"
+                "gevent_port"
+                "admin_passwd"
+                "logfile"
+              ]
+              // {
+                # As services.odoo-nix sets it (modules/nixos.nix).
+                addons_path = odooCliProd.passthru.addonsPath "${odooCliProd}";
+                workers = 0;
+                http_interface = "127.0.0.1";
+                list_db = false;
+              };
+          }
+        );
+
+        e2eServer = pkgs.writeShellApplication {
+          name = "odoo-e2e-server";
+          text = ''exec ${odooCliProd}/bin/odoo -c ${e2eServerConf} "$@"'';
+          passthru.conf = e2eServerConf;
         };
 
         # The addons' JavaScript (lib/node.nix, nix-devops's lib.node):
@@ -1921,6 +2012,12 @@ in
           # the real odoo-bin (`passthru.builtOdoo`'s bin/odoo, which the
           # wrapper execs via $ODOO_NIX_RAW_ODOO).
           packages.builtOdoo = builtOdoo;
+          # The browser tests (odoo-nix.e2e): the suite as a command, and the
+          # deployable Odoo with an odoo.conf of its own for the e2e gate:
+          # `settings` with the package's addons and no database, port or data
+          # directory, which the gate passes on the command line.
+          packages.e2e = lib.mkIf (cfg.e2e.suite != null) e2eSuite;
+          packages.e2eServer = lib.mkIf (cfg.e2e.suite != null) e2eServer;
           packages.odooCli = odooCliDev;
           packages.default = odooCliProd;
           packages.odoo-ls = cfg.ide.languageServer.package;

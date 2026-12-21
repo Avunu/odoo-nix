@@ -258,7 +258,12 @@
       # it) and its packages, by system, as `odooNixPackages` (pdfkiln, the PDF
       # renderer). The checks import this, not ./modules/nixos.nix alone.
       nixosModule = {
-        imports = [ ./modules/nixos.nix ];
+        # services.e2e (nix-devops's lib.playwright runner), which
+        # services.odoo-nix.e2e drives.
+        imports = [
+          ./modules/nixos.nix
+          base.playwright.nixosModule
+        ];
         _module.args.odooNixBase = base;
         _module.args.odooNixPackages = inputs.nix-devops.packages;
       };
@@ -1233,7 +1238,7 @@
           # header). Real-Odoo module tests are odoo-service-<major>.
           nginx = (checksFor pkgs).nixosTest "nginx" (
             import ./tests/nginx.nix {
-              inherit pkgs;
+              inherit pkgs base;
               odooModule = nixosModule;
             }
           );

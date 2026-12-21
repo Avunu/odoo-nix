@@ -39,7 +39,7 @@ LINT_MODULES = (
     "packaging",
     "icons",
 )
-GATES = ("pr-policy", "lint", "test")
+GATES = ("pr-policy", "lint", "test", "e2e")
 # Every module that puts a tool into tools/pyproject.toml (DESIGN.md §3.1): the
 # pre-commit modules need prek even when their tool comes from Nix or npm.
 TOOLS_MODULES = (
@@ -86,12 +86,14 @@ def gates(
 ) -> list[str]:
     """The checkout's CI gates, in ``ci.gates`` order: ``pr-policy`` with commits or
     releases; ``lint`` with any lint module; ``test`` with tests and an installable
-    addon that is not untested."""
+    addon that is not untested; ``e2e`` with tests and ``tests.e2e-suite``."""
     tested = set(facts.get("installable", [])) - set(untested(cfg))
     on = {
         "pr-policy": _on(modules, "commits") or _on(modules, "releases"),
         "lint": any(_on(modules, m) for m in LINT_MODULES),
         "test": _on(modules, "tests") and bool(tested),
+        "e2e": _on(modules, "tests")
+        and bool((cfg.get("tests") or {}).get("e2e-suite")),
     }
     return [gate for gate in GATES if on[gate]]
 

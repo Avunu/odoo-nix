@@ -8,7 +8,7 @@
   "additionalProperties": false,
   "properties": {
     "schema": { "const": 1 },
-    "gate": { "enum": ["lint", "test"] },
+    "gate": { "enum": ["lint", "test", "e2e"] },
     "status": {
       "description": "passed: every step passed or was skipped; failed: a step failed (exit 1); invalid: the configuration (exit 2); error: the environment (exit 3).",
       "enum": ["passed", "failed", "invalid", "error"]
