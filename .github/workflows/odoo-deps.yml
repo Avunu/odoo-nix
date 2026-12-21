@@ -151,7 +151,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/base"
           gh api "repos/$REPO/contents/flake.lock?ref=$INTEGRATION" --jq .content | base64 -d > "$RUNNER_TEMP/base/flake.lock"
 
-      - uses: Avunu/nix-devops/.github/actions/standards-install@0d78ecb189bfd3d4a3eac28c8e18752e40e585fc # nix-devops 0d78ecb189bfd3d4a3eac28c8e18752e40e585fc
+      - uses: Avunu/nix-devops/.github/actions/standards-install@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -313,7 +313,7 @@ jobs:
       # py/odoo_nix_tools/uv.lock by hash and as a wheel, standards-core from
       # Avunu/nix-devops at the revision that lock names, with a pinned uv and no uv
       # cache (standards-install's `hardened`). Before the App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@0d78ecb189bfd3d4a3eac28c8e18752e40e585fc # nix-devops 0d78ecb189bfd3d4a3eac28c8e18752e40e585fc
+      - uses: Avunu/nix-devops/.github/actions/standards-install@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -414,7 +414,7 @@ jobs:
       # py/odoo_nix_tools/uv.lock by hash and as a wheel, standards-core from
       # Avunu/nix-devops at the revision that lock names, with a pinned uv and no uv
       # cache (standards-install's `hardened`). Before the App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@0d78ecb189bfd3d4a3eac28c8e18752e40e585fc # nix-devops 0d78ecb189bfd3d4a3eac28c8e18752e40e585fc
+      - uses: Avunu/nix-devops/.github/actions/standards-install@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -518,7 +518,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - uses: Avunu/nix-devops/.github/actions/standards-deps-automerge@0d78ecb189bfd3d4a3eac28c8e18752e40e585fc # nix-devops 0d78ecb189bfd3d4a3eac28c8e18752e40e585fc
+      - uses: Avunu/nix-devops/.github/actions/standards-deps-automerge@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           cli: odoo-nix
           integration: ${{ inputs.integration-branch }}
@@ -604,7 +604,7 @@ jobs:
       # py/odoo_nix_tools/uv.lock by hash and as a wheel, standards-core from
       # Avunu/nix-devops at the revision that lock names, with a pinned uv and no uv
       # cache (standards-install's `hardened`). Before the App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@0d78ecb189bfd3d4a3eac28c8e18752e40e585fc # nix-devops 0d78ecb189bfd3d4a3eac28c8e18752e40e585fc
+      - uses: Avunu/nix-devops/.github/actions/standards-install@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -645,7 +645,7 @@ jobs:
           permission-pull-requests: write
 
       # A GITHUB_TOKEN update raises no event: then CI is dispatched on each new head.
-      - uses: Avunu/nix-devops/.github/actions/standards-update-branches@0d78ecb189bfd3d4a3eac28c8e18752e40e585fc # nix-devops 0d78ecb189bfd3d4a3eac28c8e18752e40e585fc
+      - uses: Avunu/nix-devops/.github/actions/standards-update-branches@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           cli: odoo-nix
           integration: ${{ inputs.integration-branch }}
@@ -849,7 +849,7 @@ jobs:
       # and as a wheel, standards-core from Avunu/nix-devops at the revision that lock
       # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
       # App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@0d78ecb189bfd3d4a3eac28c8e18752e40e585fc # nix-devops 0d78ecb189bfd3d4a3eac28c8e18752e40e585fc
+      - uses: Avunu/nix-devops/.github/actions/standards-install@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
         with:
           cli: odoo-nix
           engine-input: odoo-nix
