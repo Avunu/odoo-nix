@@ -92,7 +92,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: Avunu/nix-devops/.github/actions/standards-install@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
+      - uses: Avunu/nix-devops/.github/actions/standards-install@6be5b9f8acf77ab847f428da560379084d118f1c # nix-devops v1.21.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -110,7 +110,7 @@ jobs:
           fi
 
       # The audit token reads the fleet; this job's token writes the scorecard issues.
-      - uses: Avunu/nix-devops/.github/actions/standards-fleet-audit@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
+      - uses: Avunu/nix-devops/.github/actions/standards-fleet-audit@6be5b9f8acf77ab847f428da560379084d118f1c # nix-devops v1.21.0
         with:
           cli: odoo-nix
           env-prefix: ODOO_NIX

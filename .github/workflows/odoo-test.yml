@@ -241,7 +241,7 @@ jobs:
           esac
 
       - if: inputs.nix-cache != ''
-        uses: Avunu/nix-devops/.github/actions/nix-cache@6975cae7e3293eb5f0d607f9fe93b4fb8f229752 # nix-devops 6975cae7e3293eb5f0d607f9fe93b4fb8f229752
+        uses: Avunu/nix-devops/.github/actions/nix-cache@6be5b9f8acf77ab847f428da560379084d118f1c # nix-devops v1.21.0
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ inputs.nix-cache-key }}

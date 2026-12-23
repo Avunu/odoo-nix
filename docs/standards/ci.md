@@ -160,7 +160,7 @@ nixConfig = {
 
 Nix asks each developer once whether to trust these settings. The URLs are read credentials, so a cache's path is only as private as the least private repository that commits it. That is fine for odoo-nix's layer, which holds only builds of public sources, but a public repository should not commit a client's URL.
 
-A self-hosted runner's Nix uses a substituter that the flake or `NIX_CONFIG` names only for a trusted user, or when the daemon lists the cache in `trusted-substituters`. On NixOS, set `nix.settings.trusted-users` to include the runner's user, or put `https://cache.<domain>/` in `nix.settings.trusted-substituters`. A GitHub-hosted runner's Nix already trusts its user.
+A self-hosted runner's Nix uses a substituter that the flake or `NIX_CONFIG` names only for a trusted user, or when the daemon lists the cache in `trusted-substituters`. On NixOS, set `nix.settings.trusted-users` to include the runner's user, or put the cache's full URL (`https://cache.<domain>/<path>`) in `nix.settings.trusted-substituters` and its key in `trusted-public-keys`: Nix compares the whole URL, so the hostname alone trusts nothing. A GitHub-hosted runner's Nix already trusts its user.
 
 ## Dependabot
 
