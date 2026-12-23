@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.6.1](https://github.com/Avunu/odoo-nix/compare/v3.6.0...v3.6.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump googleapis/release-please-action ([#257](https://github.com/Avunu/odoo-nix/issues/257)) ([8a6de1d](https://github.com/Avunu/odoo-nix/commit/8a6de1d119c7c98acf8af4e2e3b597145596994f))
+* read odoo-nix's binary cache from the flake, and retry its uploads ([#259](https://github.com/Avunu/odoo-nix/issues/259)) ([afca11d](https://github.com/Avunu/odoo-nix/commit/afca11dee09889c2cff01f033080c3b96546fe9a))
+
 ## [3.6.0](https://github.com/Avunu/odoo-nix/compare/v3.5.1...v3.6.0) (2026-12-21)
 
 
