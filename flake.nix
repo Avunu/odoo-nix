@@ -93,12 +93,17 @@
     };
   };
 
+  # The second cache is odoo-nix's own, filled by .github/workflows/cache-populate.yml: whoever
+  # can read this repository can read it. Nix takes a nixConfig only from the flake it is run
+  # on, so a project that builds on odoo-nix names this cache in its own.
   nixConfig = {
     extra-substituters = [
       "https://devenv.cachix.org"
+      "https://cache.avunu.io/2f9272d55e0d50f6a80615b287e87eb1"
     ];
     extra-trusted-public-keys = [
       "devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw="
+      "odoo-nix-1:WTRUJiAGsQUDQiq7fO01e69NXowa6Wk2kdkUeTD1Zjw="
     ];
   };
 
