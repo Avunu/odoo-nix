@@ -4,10 +4,13 @@
 # cargo into it for the build/check phases; CARGO_TARGET_DIR stays at the repo
 # root, so cargoInstallHook finds the built binary regardless). Cargo.lock isn't
 # committed upstream (gitignored there), so odoo-nix vendors its own alongside
-# this file; its two git-sourced dependency groups (ruff_* pinned to
-# astral-sh/ruff, lsp-server pinned to rust-analyzer) are fetched via
-# allowBuiltinFetchGit, content-addressed by the lockfile's own pinned commit
-# SHAs -- no manually-maintained per-crate output hashes to keep in sync.
+# this file. Its git-sourced dependencies (ruff_* pinned to astral-sh/ruff,
+# lsp-server pinned to rust-analyzer, the oxc crates pinned to oxc-project/oxc)
+# are fetched at the exact commits the lockfile pins, as fixed-output
+# derivations whose hashes sit in lib/odoo-ls-git-hashes.nix. This avoids the
+# full ref-list fetch that allowBuiltinFetchGit (allRefs) needed whenever Nix's
+# git cache lacked the rev, such as on a fresh CI runner. `nix run
+# .#relock-odoo-ls` regenerates the lock and those hashes together.
 #
 # In LSP-server mode (what every editor spawns) odoo-ls looks for
 # typeshed/{stdlib,stubs} and additional_stubs next to its own executable,
@@ -58,7 +61,10 @@ pkgs.rustPlatform.buildRustPackage {
 
   cargoLock = {
     lockFile = ./odoo-ls-Cargo.lock;
-    allowBuiltinFetchGit = true;
+    # One hash per git commit the lock pins, generated from the lock by
+    # `nix run .#relock-odoo-ls` (tests/relock-odoo-ls.nix): nothing here is
+    # copied by hand.
+    outputHashes = import ./odoo-ls-git-hashes.nix;
   };
 
   # Cargo.lock isn't committed upstream at all (gitignored there), so

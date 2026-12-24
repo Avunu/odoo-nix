@@ -82,7 +82,8 @@
     # = stable per its own release convention). odoo-ls-typeshed is the exact
     # commit its own `server/typeshed` git submodule points at for that tag --
     # bump both together (`nix run .#relock-odoo-ls` also refreshes
-    # lib/odoo-ls-Cargo.lock, since odoo-ls does not commit one upstream).
+    # lib/odoo-ls-Cargo.lock and lib/odoo-ls-git-hashes.nix, since odoo-ls
+    # does not commit a lock upstream).
     odoo-ls-src = {
       url = "github:odoo/odoo-ls?ref=1.6.2";
       flake = false;
@@ -327,6 +328,7 @@
       #   odoo-module-cli, odoo-module-unit                   `odoo module add|add-bundle|remove`, offline; their pieces (all systems)
       #   relock                                              a project's `nix run .#relock`, offline (all systems)
       #   relock-stale-lock                                   it evaluates where the stale-lock audit stops the shell (Linux only)
+      #   relock-odoo-ls-hashes                               the hashes file tests/relock-odoo-ls-hashes.py writes, and its refusals, offline
       #   db-nocow                                            the dev datadir's btrfs NOCOW (Linux only)
       #   nix-lint, shared-config                             nix-devops's repository checks (all systems)
       #   ci-pins, dependabot, check-names, env-vars, command-flags
@@ -452,6 +454,13 @@
               ${pkgs.${py}.interpreter} -I ${./tests/test_devwatch.py} ${devwatchGraft pkgs}
             '') devguardInterpreters
           );
+
+          # relock-odoo-ls-hashes (tests/relock-odoo-ls-hashes.py): the file it writes
+          # for a lock, and its refusals, with a fake nix standing in for the fetch.
+          # Plain Python, and no network.
+          relock-odoo-ls-hashes = scriptCheck pkgs "relock-odoo-ls-hashes" { } ''
+            ${pkgs.python3.interpreter} -I ${./tests/test_relock_odoo_ls_hashes.py} ${./tests/relock-odoo-ls-hashes.py}
+          '';
 
           # What shell entry does about the project's submodules: checks out a
           # fresh clone's once, and past that touches nothing. Git only, with
@@ -1477,11 +1486,12 @@
             meta.description = "Check that every nix-devops (standards-core) pin names one commit";
           };
           # `nix run .#relock-odoo-ls`: regenerate lib/odoo-ls-Cargo.lock against
-          # the pinned odoo-ls-src input (needs network; never runs in a check).
+          # the pinned odoo-ls-src input, then lib/odoo-ls-git-hashes.nix from it
+          # (needs network; never runs in a check).
           relock-odoo-ls = {
             type = "app";
             program = "${relockOdooLs}/bin/odoo-nix-relock-odoo-ls";
-            meta.description = "Re-lock lib/odoo-ls-Cargo.lock against the pinned odoo-ls-src input";
+            meta.description = "Re-lock lib/odoo-ls-Cargo.lock against the pinned odoo-ls-src input, and regenerate its git hashes";
           };
         }
       );
