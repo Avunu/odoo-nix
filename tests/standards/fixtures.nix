@@ -11,8 +11,8 @@
 #       hooks (`prek run -c .pre-commit-config.yaml --files <what sync wrote>`); a
 #       nested config under an addon does not run; zizmor sees .github/ and reports
 #       an unpinned `uses:`
-#   standards-prettier-stable  the locked prettier `--check` on the managed JSON, YAML
-#       and JavaScript of both synced fixtures
+#   standards-prettier-stable  the locked prettier `--check` on the managed JSON, YAML,
+#       JavaScript and Markdown of both synced fixtures
 #
 # ODOO_NIX_ALLOW_SKEW=1: no caller SHA or core rev matches a fixture lock's fake rev.
 #
@@ -48,6 +48,15 @@ let
       config = "nix/pyproject.toml";
       addon = "fixture_a";
     };
+  };
+
+  # The other release flows a shape has, as the lines of its [tool.odoo-nix.releases].
+  releaseFlows = {
+    project = [ "branching = 'production'" ];
+    addons = [
+      "branching = 'series'"
+      "branching = 'series'\nrelease-branch = true"
+    ];
   };
 
   env = ''
@@ -245,12 +254,20 @@ let
             w="$TMPDIR/prettier-${name}"
             synced "$w"
             cd "$w"
-            grep -E '\.(json|ya?ml|c?js|mjs)$' "$w.managed" \
-              | grep -vE '^\.vscode/|^(eslint|prettier)\.config\.cjs$|(^|/)package-lock\.json$' > "$w.checked"
+            grep -E '\.(json|ya?ml|c?js|mjs|md)$' "$w.managed" \
+              | grep -vE '^\.vscode/|^README\.md$|^(eslint|prettier)\.config\.cjs$|(^|/)package-lock\.json$' > "$w.checked"
             echo "== ${name}: $(tr '\n' ' ' < "$w.checked")"
             test -s "$w.checked"
             mapfile -t files < "$w.checked"
             node_modules/.bin/prettier --check "''${files[@]}"
+            # AGENTS.md says another thing in each release flow; example-org has one of them.
+            for releases in ${lib.escapeShellArgs releaseFlows.${name}}; do
+              echo "== ${name}: AGENTS.md, releases: $releases"
+              git checkout -q -- .
+              printf '\n[tool.odoo-nix.releases]\n%s\n' "$releases" >> ${shapes.${name}.config}
+              ${cli} sync --write --offline --only AGENTS.md
+              node_modules/.bin/prettier --check AGENTS.md
+            done
           )
         '') (lib.attrNames shapes)
       );
