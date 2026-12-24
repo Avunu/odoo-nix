@@ -11,14 +11,20 @@ notice): it is refused, naming the manifest. Under ``series`` versions move in
 release-please's release PR only (its head is ``release-please--branches--<series>``,
 where ``odoo-nix release sync`` writes them), so the same hand edit is refused in every
 other pull request: release-please would release from the old version and overwrite it.
+With ``releases.release-branch`` the release PR names migration folders too, so a pull
+request to the series branch may add scripts in ``migrations/next/`` only, and only with
+a title that makes a release (``_series_migrations``).
 """
 
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from standards_core.ci import conventional
 from standards_core.common import repo
 from standards_core.common.report import EnvError
 
@@ -88,8 +94,9 @@ def _release_please_pr(pr: PrContext) -> bool | None:
 def pr_checks(pr: PrContext) -> list[str]:
     """A version moved by hand in a pull request to the integration branch, under a
     ``post-merge-bump`` branching, or outside release-please's release PR under
-    ``series`` and ``production``; under ``production`` also release-please's own files
-    and a migration folder named for a version."""
+    ``series`` and ``production``; under ``production`` also release-please's own files,
+    and there and under ``series`` with a release branch a migration folder named for a
+    version."""
     from odoo_nix_tools import release
 
     release_pr = _release_please_pr(pr)
@@ -98,7 +105,15 @@ def pr_checks(pr: PrContext) -> list[str]:
             return []
         return _hand_moved(pr, _PRODUCTION_WHY) + _production_files(pr)
     if release_pr is not None:
-        return [] if release_pr else _hand_moved(pr, _SERIES_WHY)
+        if release_pr:
+            return []
+        out = _hand_moved(pr, _SERIES_WHY)
+        if (
+            release.series_release_branch(pr.rules.cfg, pr.rules.facts)
+            and pr.base_ref == pr.rules.integration
+        ):
+            out += _series_migrations(pr)
+        return out
     if not _post_merge_bump(pr) or pr.base_ref != pr.rules.integration:
         return []
     return _hand_moved(pr, _BUMP_WHY.format(branching=_branching(pr)))
@@ -146,28 +161,116 @@ def _production_files(pr: PrContext) -> list[str]:
                 for path in changed
                 if path in RELEASE_FILES
             )
-    for path in changed:
-        parts = path.split("/")
-        if (
-            len(parts) < 5
-            or parts[0] != root
-            or parts[2] != "migrations"
-            or parts[3] == "0.0.0"
-            or not addonversions.FOLDER.match(parts[3])
-        ):
-            continue
+    scripts = [s for s in _scripts(changed, root) if s.named]
+    if scripts:
         base = base or _merge_base(pr)
         if base is None:
             return [
                 *out,
                 f"the base branch {pr.base_ref!r} is not fetched (fetch-depth: 0)",
             ]
-        if pr.show(base, path) is None:
+        out.extend(_hand_named(s) for s in scripts if pr.show(base, s.path) is None)
+    return out
+
+
+@dataclass(frozen=True)
+class _Script:
+    """A changed file of an addon's ``migrations/<folder>/``."""
+
+    path: str
+    addon: str  # the addon's path
+    folder: str
+
+    @property
+    def named(self) -> bool:
+        """The folder is named for a version (``0.0.0`` runs on every upgrade)."""
+        return self.folder != "0.0.0" and bool(addonversions.FOLDER.match(self.folder))
+
+
+def _scripts(changed: Iterable[str], addons_dir: str) -> list[_Script]:
+    depth = 0 if addons_dir in ("", ".") else len(addons_dir.split("/"))
+    out = []
+    for path in changed:
+        parts = path.split("/")
+        if len(parts) < depth + 4 or parts[depth + 1] != "migrations":
+            continue
+        addon = "/".join(parts[: depth + 1])
+        if addon == addonversions.addon_path(addons_dir, parts[depth]):
+            out.append(_Script(path, addon, parts[depth + 2]))
+    return out
+
+
+def _hand_named(script: _Script) -> str:
+    return (
+        f"{script.path}: a new script in a folder named for a version: put it in"
+        f" {script.addon}/migrations/next/, and the release PR names the folder"
+    )
+
+
+def _series_migrations(pr: PrContext) -> list[str]:
+    """New migration scripts the release PR would never name, under ``series`` with a
+    release branch: one in a folder named for a version, and one in ``next`` that no
+    release would take, because the title's type makes none or the addon is new (its
+    first release is the version its manifest has). A new addon may bring folders named
+    for a version, its history elsewhere."""
+    root = str(pr.rules.facts.get("addons_root") or ".")
+    scripts = [
+        s
+        for s in _scripts(pr.changed(), root)
+        if s.named or s.folder == addonversions.PENDING
+    ]
+    if not scripts:
+        return []
+    base = _merge_base(pr)
+    if base is None:
+        return [f"the base branch {pr.base_ref!r} is not fetched (fetch-depth: 0)"]
+    out = []
+    releases = _makes_release(pr, base)
+    for script in scripts:
+        if pr.show(base, script.path) is not None:
+            continue
+        new_addon = not _installable_at(pr, base, script.addon)
+        if script.named:
+            if not new_addon:
+                out.append(_hand_named(script))
+        elif new_addon:
             out.append(
-                f"{path}: a new script in a folder named for a version: put it in"
-                f" {'/'.join(parts[:3])}/next/, and the release PR names the folder"
+                f"{script.path}: {script.addon} is new here, and its first release is"
+                " the version in its manifest, so no release would name this folder:"
+                " leave the script out, or name the folder for that version"
+            )
+        elif not releases:
+            out.append(
+                f"{script.path}: a pull request titled {pr.title!r} makes no release, so"
+                " the script would never get a version: use a type that makes one"
+                " (`fix`, `feat`, `perf`)"
             )
     return out
+
+
+def _installable_at(pr: PrContext, rev: str, addon: str) -> bool:
+    """Whether ``rev`` has the addon, installable: release-please releases no other."""
+    path = f"{addon}/{MANIFEST}"
+    text = pr.show(rev, path)
+    if text is None:
+        return False
+    try:
+        return bool(manifests.literal(text, path).get("installable", True))
+    except ValueError:
+        return True
+
+
+def _makes_release(pr: PrContext, base: str) -> bool:
+    """Whether merging ``pr`` makes release-please release the addons it touches: by its
+    title, which is the squashed commit's subject, or by a ``BREAKING CHANGE`` or
+    ``Release-As`` footer in one of its commits, which are that commit's body."""
+    from odoo_nix_tools import release
+
+    title = conventional.parse(pr.title)
+    if title and (title.breaking or releaseplease.makes_release(title.type)):
+        return True
+    log = repo.git(pr.root, "log", "--format=%b", f"{base}..{pr.head_sha}")
+    return bool(release.RELEASE_FOOTER.search(log))
 
 
 def _adopted(pr: PrContext, base: str) -> bool:

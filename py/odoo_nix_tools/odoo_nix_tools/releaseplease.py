@@ -17,6 +17,11 @@ release-please only knows ``x.y.z``; an addon's version is ``<series>.x.y.z``. S
 - the ``simple`` strategy writes only ``CHANGELOG.md`` in the addon (it writes
   ``version.txt`` only where one exists).
 
+With ``releases.release-branch`` on, ``sync`` also renames each released addon's
+``migrations/next`` to its version (``addonversions.py``), and ``branch_problems`` says
+whether ``<series>-release`` may move to a release: not while an addon has scripts in
+``next``, since projects that follow the branch would get the code without them.
+
 ``seed`` gives an addon with no release yet one for the version it has, at the head of the
 series branch, so release-please counts from there instead of proposing every commit since
 the addon began (adoption, and each new addon). ``package`` builds the release artifacts:
@@ -42,7 +47,7 @@ from typing import Any
 from standards_core.common import repo
 from standards_core.common.report import ConfigError, EnvError
 
-from odoo_nix_tools import manifests, release
+from odoo_nix_tools import addonversions, manifests, release
 from odoo_nix_tools.manifests import SERIES_VERSION
 
 CONFIG_FILE = "release-please-config.json"
@@ -75,6 +80,15 @@ CHANGELOG_SECTIONS = [
     {"type": "build", "section": "Build System", "hidden": True},
     {"type": "ci", "section": "Continuous Integration", "hidden": True},
 ]
+
+
+def makes_release(commit_type: str) -> bool:
+    """Whether a commit of ``commit_type`` alone makes release-please release: it skips
+    an addon whose changelog would be empty, so a hidden type does not."""
+    return any(
+        section["type"] == commit_type and not section.get("hidden")
+        for section in CHANGELOG_SECTIONS
+    )
 
 
 def _installable(addons: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
@@ -177,9 +191,17 @@ def production_manifest(root: Path | None) -> dict[str, str]:
 # --- sync: release-please's versions into the manifests ------------------------------
 
 
-def sync(root: Path, addons: Iterable[Mapping[str, Any]], series: str) -> list[str]:
+def sync(
+    root: Path,
+    addons: Iterable[Mapping[str, Any]],
+    series: str,
+    *,
+    migrations: bool = False,
+) -> list[str]:
     """Write each addon's version from ``.release-please-manifest.json`` into its
-    ``__manifest__.py``; the manifests changed, relative to ``root``."""
+    ``__manifest__.py``; the manifests changed, relative to ``root``. With
+    ``migrations``, each addon whose version moves also gets its ``migrations/next``
+    renamed to it, and there is a line for each addon changed."""
     path = root / MANIFEST_FILE
     try:
         wanted = json.loads(path.read_text())
@@ -188,6 +210,7 @@ def sync(root: Path, addons: Iterable[Mapping[str, Any]], series: str) -> list[s
     except json.JSONDecodeError as e:
         raise ConfigError(f"{MANIFEST_FILE}: {e}") from e
     changed = []
+    released: dict[str, str] = {}
     for addon in _installable(addons):
         addon_path = str(addon["path"])
         xyz = wanted.get(addon_path)
@@ -199,10 +222,54 @@ def sync(root: Path, addons: Iterable[Mapping[str, Any]], series: str) -> list[s
         rel = f"{addon_path}/__manifest__.py"
         text = (root / rel).read_text()
         new = manifests.replace_version(text, version, rel)
-        if new != text:
-            (root / rel).write_text(new)
-            changed.append(rel)
-    return changed
+        if new == text:
+            continue
+        if migrations:
+            released[addon_path] = xyz
+            continue
+        (root / rel).write_text(new)
+        changed.append(rel)
+    return addonversions.set_versions(root, released) if migrations else changed
+
+
+# --- the release branch --------------------------------------------------------------
+
+
+def branch_problems(
+    root: Path, addons: Iterable[Mapping[str, Any]], series: str, tags: Iterable[str]
+) -> list[str]:
+    """What stops ``<series>-release`` from moving to the checkout, the commit of
+    ``tags``: a released addon that is not at its tag's version, or any installable
+    addon with scripts in ``migrations/next``. An addon this release does not have
+    counts too: its new code is on the commit all the same."""
+    paths = {str(a["name"]): str(a["path"]) for a in _installable(addons)}
+    released: dict[str, str] = {}
+    for name in tags:
+        found = release.parse_tag(name, series)
+        if found is None:
+            raise ConfigError(f"{name} is no <addon>-{series}.x.y.z release tag")
+        if found[0] not in paths:
+            raise ConfigError(f"{name}: no installable addon is named {found[0]}")
+        released[found[0]] = found[1]
+    return [
+        problem
+        for name, path in paths.items()
+        for problem in addonversions.addon_problems(root, path, released.get(name))
+    ]
+
+
+def branch_recovery(branch: str) -> str:
+    """How to get ``branch`` moving again after ``branch_problems`` stopped it."""
+    return (
+        f"{branch} stays where it is, so no project gets this release without its"
+        " migration. A pull request was merged after the release PR was last updated."
+        " To recover: 1. for each addon above that the open release PR does not list,"
+        " merge a pull request titled `fix(<addon>): ...` that changes a file of the"
+        " addon (a comment in the script in migrations/next/ is enough), because"
+        " release-please counts the earlier pull request as released; 2. merge the"
+        " release PR. It names the scripts, and"
+        f" {branch} then moves past this release."
+    )
 
 
 # --- seed: a first release for each addon that has none ------------------------------

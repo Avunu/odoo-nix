@@ -3,7 +3,7 @@ title: Managed files
 description: Every file odoo-nix's standards write, which module owns it, how each kind merges with what you wrote, the local regions, the retire rules, the checks sync reports, and each place odoo-nix changes OCA's rules.
 order: 3
 tags: [standards, managed-files, sync, oca, pre-commit]
-updated: 2026-12-11
+updated: 2026-12-24
 ---
 
 `odoo-nix sync --write` writes the files below for the modules that are on, and `sync --check` reports any that differ. A module that turns off takes its files back out.
@@ -82,7 +82,7 @@ An org profile adds its own with `[[retire]]`.
 Beside the files, `sync --check` (and the end of `--write`) reports these as drift (exit 1):
 
 - `readme` with `required`: an installable addon without `README.md` or `README.rst`;
-- `ci` in a project: a `.gitmodules` entry that does not follow `branch = <series>`;
+- `ci` in a project: a `.gitmodules` entry that does not follow `branch = <series>` (or `<series>-release`, outside OCA);
 - `packaging` in addons mode: an addon without its whool `pyproject.toml`, or a `nix/uv.lock` that predates one (`odoo project relock`);
 - `python-lint`: a `[tool.ruff]` table in the config file, which ruff ignores once `.ruff.toml` exists;
 - the series sources disagreeing: `.odoo-series` (or `flake.nix`), the manifests' versions, `flake.lock`'s `ocb` branch, an integration branch named `<n>.0` that names another series.

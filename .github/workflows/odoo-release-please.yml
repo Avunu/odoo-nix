@@ -11,24 +11,30 @@ name: odoo-release-please
 #    its CHANGELOG.md and .release-please-manifest.json), and once it is merged tags each
 #    released addon `<addon>-<series>.x.y.z` and publishes its GitHub release;
 # 3. sync: on the release PR's branch, `odoo-nix release sync` writes release-please's
-#    versions into the addons' __manifest__.py, which release-please cannot do itself;
+#    versions into the addons' __manifest__.py, which release-please cannot do itself (and,
+#    with a release branch, renames each released addon's migrations/next to its version);
 # 4. package: for every release the run made, `odoo-nix release package` in the dev shell
 #    builds the addon's zip (with its front end built, `releases.build`) and its wheel, with
 #    no token, and hands them over as an artifact;
 # 5. upload: checks that the artifact holds only plain .zip and .whl files and attaches them
-#    to the release.
+#    to the release;
+# 6. release-branch (`release-branch`, when the repository has releases.release-branch on):
+#    moves `<series>-release`, which projects follow, to the release, unless an addon still
+#    has scripts in migrations/next (`odoo-nix release check`). Where the branch does not
+#    exist, step 1 creates it at the series head, so no project that follows the series goes
+#    back when it switches.
 #
 # Every write uses the CI App's token: a GITHUB_TOKEN PR starts no CI, and the App's
 # pushes and PR do. `repackage: <tag>` (workflow_dispatch) builds one release's files
 # again, from its tag.
 #
 # The runner. Every job runs on GitHub-hosted ubuntu-latest, whatever `runs-on` says (it is
-# ignored). The jobs that hold the CI App's private key (release-please, sync, upload) run only
-# odoo-nix's own tooling (installed hash-locked, from Avunu/odoo-nix only, before the token is
-# minted, with no uv cache), release-please and gh. repackage, whose plan upload trusts, and
-# package, whose files upload attaches with the App's token, run there too, so no shared
-# self-hosted runner, where an earlier job of any repository can leave state behind, makes
-# what is published. package runs the addon's build (its npm dependencies included) with no
+# ignored). The jobs that hold the CI App's private key (release-please, sync, upload,
+# release-branch) run only odoo-nix's own tooling (installed hash-locked, from Avunu/odoo-nix
+# only, before the token is minted, with no uv cache), release-please, gh and git. repackage,
+# whose plan upload trusts, and package, whose files upload attaches with the App's token, run
+# there too, so no shared self-hosted runner, where an earlier job of any repository can leave
+# state behind, makes what is published. package runs the addon's build (its npm dependencies included) with no
 # secret and no cache it could seed for a later job: upload attaches only the files of its own
 # leg's tag, and of the repackage tag alone on a dispatch.
 
@@ -39,6 +45,10 @@ on:
         description: the series branch this run releases (18.0), the caller's integration branch
         type: string
         required: true
+      release-branch:
+        description: the branch a release moves (18.0-release); empty moves none
+        type: string
+        default: ""
       repackage:
         description: a release tag whose zip and wheel to build and upload again; skips steps 1-3
         type: string
@@ -46,8 +56,8 @@ on:
       runs-on:
         description: >-
           Ignored, kept for the callers that pass it: every job runs on ubuntu-latest. The
-          jobs that hold the CI App's key (release-please, sync, upload), repackage, whose
-          plan upload trusts, and package, whose files upload attaches.
+          jobs that hold the CI App's key (release-please, sync, upload, release-branch),
+          repackage, whose plan upload trusts, and package, whose files upload attaches.
         type: string
         default: '["ubuntu-latest"]'
       client-id:
@@ -76,6 +86,7 @@ jobs:
       contents: read # the checkout; every write uses the App's token
     outputs:
       packages: ${{ steps.plan.outputs.packages }}
+      released: ${{ steps.plan.outputs.released }}
       pr-branch: ${{ steps.plan.outputs.pr-branch }}
     steps:
       - name: The release flow needs the CI App
@@ -154,6 +165,23 @@ jobs:
           done
           echo "seeded=$(jq -c . <<<"$seeded")" >> "$GITHUB_OUTPUT"
 
+      # The release branch starts at the series head, not at the last release: projects that
+      # follow the series have that commit already.
+      - name: Create the release branch if there is none
+        if: inputs.release-branch != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_BRANCH: ${{ inputs.release-branch }}
+        run: |
+          set -euo pipefail
+          if git rev-parse --verify --quiet "refs/remotes/origin/$RELEASE_BRANCH" >/dev/null; then
+            exit 0
+          fi
+          sha="$(git rev-parse HEAD)"
+          gh api --method POST "repos/$REPO/git/refs" -f "ref=refs/heads/$RELEASE_BRANCH" -f "sha=$sha" --silent
+          echo "::notice::created $RELEASE_BRANCH at $sha"
+
       # 2. The release PR, and the releases of a merged one.
       - id: rp
         uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
@@ -177,8 +205,11 @@ jobs:
             | map(select(.tag != null and .tag != ""))' <<<"$OUTPUTS")"
           packages="$(jq -c -n --argjson a "$SEEDED" --argjson b "$released" '$a + $b | unique_by(.tag)')"
           branch="$(jq -r '(try (.pr | fromjson) catch null) // {} | .headBranchName // ""' <<<"$OUTPUTS")"
-          echo "packages=$packages" >> "$GITHUB_OUTPUT"
-          echo "pr-branch=$branch" >> "$GITHUB_OUTPUT"
+          {
+            echo "packages=$packages"
+            echo "released=$released"
+            echo "pr-branch=$branch"
+          } >> "$GITHUB_OUTPUT"
           echo "released: $released"
           echo "release PR branch: ${branch:-none}"
 
@@ -226,22 +257,28 @@ jobs:
           permission-workflows: write
 
       # The commit is the App's bot's; the push authenticates through a header given to
-      # this step's git commands only (nothing is written to .git/config).
+      # this step's git commands only (nothing is written to .git/config). The tool edits
+      # manifests and migrations/ folders and nothing else, so only those paths are
+      # committed: anything else left in the workspace never is.
       - name: Write release-please's versions into the manifests
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           SLUG: ${{ steps.app-token.outputs.app-slug }}
           BRANCH: ${{ needs.release-please.outputs.pr-branch }}
+          PATHS: ${{ runner.temp }}/release-paths
         run: |
           set -euo pipefail
           odoo-nix release sync
-          if git diff --quiet; then
+          git ls-files -z --modified --deleted --others --exclude-standard \
+            | { grep -zE '(^|/)(__manifest__\.py|migrations/.+)$' || true; } > "$PATHS"
+          if [ ! -s "$PATHS" ]; then
             echo "the manifests already carry release-please's versions"
             exit 0
           fi
           id="$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)"
+          xargs -0 -r git add -A -- < "$PATHS"
           git -c user.name="${SLUG}[bot]" -c user.email="${id}+${SLUG}[bot]@users.noreply.github.com" \
-            commit -am "chore(release): write the release versions into the manifests"
+            commit -m "chore(release): write the release versions into the manifests"
           GIT_CONFIG_COUNT=1
           GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
           GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
@@ -412,3 +449,109 @@ jobs:
           files=("$OUT"/*.zip "$OUT"/*.whl)
           gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber
           printf '::notice::%s: %s\n' "$TAG" "$(basename -a "${files[@]}" | paste -sd ' ')"
+
+  # 6. The branch projects follow, moved to the release. Its ruleset lets only the App move it.
+  release-branch:
+    name: release-branch
+    needs: release-please
+    if: inputs.release-branch != '' && needs.release-please.outputs.released != '[]'
+    # Holds the CI App's key: always a fresh GitHub-hosted runner, whatever runs-on says, never
+    # a shared self-hosted one, where an earlier job of any repository can leave state behind.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # the checkout; the move uses the App's token
+    steps:
+      # Every branch and tag: the release this run made, and where the release branch is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.series-branch }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      # A release PR's tags are all on its merge commit, which may be behind the series head
+      # by now. A run that released two such PRs moves the branch to the newer.
+      - id: release
+        name: Check out the release
+        env:
+          RELEASED: ${{ needs.release-please.outputs.released }}
+          RELEASE_BRANCH: ${{ inputs.release-branch }}
+        run: |
+          set -euo pipefail
+          mapfile -t tags < <(jq -r '.[].tag' <<<"$RELEASED")
+          sha="$(git rev-list --topo-order --max-count=1 "${tags[@]/#/refs/tags/}" --)"
+          here=()
+          for tag in "${tags[@]}"; do
+            if [ "$(git rev-parse "refs/tags/$tag^{commit}")" = "$sha" ]; then
+              here+=("$tag")
+            fi
+          done
+          move=true
+          if git merge-base --is-ancestor "$sha" "refs/remotes/origin/$RELEASE_BRANCH"; then
+            echo "::notice::$RELEASE_BRANCH already has ${here[*]}"
+            move=false
+          fi
+          git checkout --quiet --detach "$sha"
+          {
+            echo "sha=$sha"
+            echo "tag=${here[0]}"
+            echo "tags=${here[*]}"
+            echo "move=$move"
+          } >> "$GITHUB_OUTPUT"
+
+      # This job holds the CI App's key, so nothing it installs is resolved at run time:
+      # odoo-nix-tools from Avunu/odoo-nix alone, at the full revision the release's flake.lock
+      # pins, every dependency from that revision's py/odoo_nix_tools/uv.lock by hash and as a
+      # wheel, standards-core from Avunu/nix-devops at the revision that lock names, with a
+      # pinned uv and no uv cache (standards-install's `hardened`). Before the App's token is
+      # minted.
+      - if: steps.release.outputs.move == 'true'
+        uses: Avunu/nix-devops/.github/actions/standards-install@208acf4fa41b777d737ecbf7960767fb1f272feb # nix-devops v1.23.0
+        with:
+          cli: odoo-nix
+          engine-input: odoo-nix
+          env-prefix: ODOO_NIX
+          install-spec: >-
+            odoo-nix-tools @ git+https://github.com/{owner}/{repo}@{rev}#subdirectory=py/odoo_nix_tools
+          hardened: "true"
+          source: Avunu/odoo-nix
+          project: py/odoo_nix_tools
+          git-sources: Avunu/nix-devops
+
+      # A pull request merged just before the release PR is on this commit without its version,
+      # and its scripts are still in migrations/next: a project would get the code and never
+      # run them.
+      - if: steps.release.outputs.move == 'true'
+        name: No addon has migrations left to name
+        env:
+          TAGS: ${{ steps.release.outputs.tags }}
+          RELEASE_BRANCH: ${{ inputs.release-branch }}
+        run: |
+          set -euo pipefail
+          read -ra tags <<<"$TAGS"
+          if ! odoo-nix release check "${tags[@]}"; then
+            echo "::error::$RELEASE_BRANCH was not moved to this release: the lines above say why and how to recover"
+            exit 1
+          fi
+
+      # Contents write (the branch) and Workflows write (a release that changes
+      # .github/workflows/).
+      - if: steps.release.outputs.move == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
+      # Never forced: GitHub refuses a move that is not a fast-forward.
+      - if: steps.release.outputs.move == 'true'
+        uses: Avunu/nix-devops/.github/actions/standards-release-ff@208acf4fa41b777d737ecbf7960767fb1f272feb # nix-devops v1.23.0
+        with:
+          cli: odoo-nix
+          release-branch: ${{ inputs.release-branch }}
+          sha: ${{ steps.release.outputs.sha }}
+          tag: ${{ steps.release.outputs.tag }}
+          token: ${{ steps.app-token.outputs.token }}

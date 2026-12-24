@@ -432,6 +432,23 @@ def submodules(checkout: Checkout, gitlinks: Mapping[str, str]) -> list[dict[str
     return sorted(out, key=lambda e: e["path"])
 
 
+_OCA_URL = re.compile(r"github\.com[:/]OCA/", re.IGNORECASE)
+
+
+def on_series(sub: Mapping[str, Any], series_name: str) -> bool:
+    """Whether a submodule follows its project's series: ``branch = <series>``, or
+    ``<series>-release``, the branch an addon repository's releases move
+    (``release.series_release_branch``). An OCA repository has the series only."""
+    from odoo_nix_tools.release import RELEASE_SUFFIX
+
+    branch = sub.get("branch")
+    if branch == series_name:
+        return True
+    return branch == f"{series_name}{RELEASE_SUFFIX}" and not _OCA_URL.search(
+        str(sub.get("url") or "")
+    )
+
+
 # --- the facts -----------------------------------------------------------------------
 
 

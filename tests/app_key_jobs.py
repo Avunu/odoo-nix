@@ -43,7 +43,8 @@ runs its CLI, for the key jobs' patch checks.
   workflows and lock content among the refused), the automerge relock-state step on its
   cases, and the jq `moved` program against standards_core's input_node.
 - package (the addon's build) runs on ubuntu-latest with no cache; repackage runs on
-  ubuntu-latest; upload checks the dispatch's repackage tag before it mints the token.
+  ubuntu-latest; upload checks the dispatch's repackage tag before it mints the token;
+  release-branch checks migrations/next before it does.
 - odoo-release-production.yml: release-please (no checkout), versions and production hold
   the key on ubuntu-latest; versions and production install odoo-nix-tools hardened
   before the token. overlay, which runs the front end's build, holds no key. production
@@ -74,14 +75,14 @@ SUB_KEY = "secrets.SUBMODULE_PRIVATE_KEY"
 CACHES = ("actions/cache", "magic-nix-cache-action", "cache-nix-action")
 HARDENED = {
     "odoo-release.yml": {"release"},
-    "odoo-release-please.yml": {"release-please", "sync", "upload"},
+    "odoo-release-please.yml": {"release-please", "sync", "upload", "release-branch"},
     "odoo-release-production.yml": {"release-please", "versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
 }
 # The jobs that install odoo-nix-tools (upload runs gh alone).
 INSTALLERS = {
     "odoo-release.yml": {"release"},
-    "odoo-release-please.yml": {"release-please", "sync"},
+    "odoo-release-please.yml": {"release-please", "sync", "release-branch"},
     "odoo-release-production.yml": {"versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
 }
@@ -1011,6 +1012,75 @@ assert up[only]["env"] == {
 }, up[only]
 assert '[ "$TAG" != "$REPACKAGE" ]' in up[only]["run"], up[only]
 assert only < token_at(up), "the tag check before the token"
+# release-branch: the migrations check runs before the token, and the move takes the
+# release's tag. sync commits only the paths the tool edits.
+rb = rp["release-branch"]["steps"]
+pending = index(rb, lambda s: "odoo-nix release check" in s.get("run", ""))
+move = index(rb, lambda s: "standards-release-ff" in uses(s))
+assert pending < token_at(rb) < move, "the migrations check before the token"
+for i in (pending, token_at(rb), move):
+    assert rb[i]["if"] == "steps.release.outputs.move == 'true'", rb[i]
+assert rb[move]["with"]["tag"] == "${{ steps.release.outputs.tag }}", rb[move]
+# Its first step, on a repository with releases: the release's commit, not the series
+# head; the newer of two; and no move where the branch has it already.
+pick = next(s["run"] for s in rb if s.get("id") == "release")
+with tempfile.TemporaryDirectory() as tmp:
+    origin = Path(tmp, "origin")
+    origin.mkdir()
+
+    def og(*args: str) -> str:
+        who = ("-c", "user.name=T", "-c", "user.email=t@example.invalid")
+        return subprocess.run(
+            ["git", *who, *args], cwd=origin, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    def commit(*tags: str) -> str:
+        og("commit", "-q", "--allow-empty", "-m", "chore: x")
+        for tag in tags:
+            og("tag", tag)
+        return og("rev-parse", "HEAD")
+
+    og("init", "-q", "-b", "18.0")
+    commit("a-18.0.1.0.0")
+    og("branch", "18.0-release")
+    first = commit("a-18.0.1.1.0", "b-18.0.2.0.0")
+    second = commit("b-18.0.2.1.0")
+    commit()
+    for n, (released, want) in enumerate(
+        (
+            (["a-18.0.1.0.0"], {"tag": "a-18.0.1.0.0", "move": "false"}),
+            (
+                ["a-18.0.1.1.0", "b-18.0.2.0.0"],
+                {
+                    "sha": first,
+                    "tag": "a-18.0.1.1.0",
+                    "tags": "a-18.0.1.1.0 b-18.0.2.0.0",
+                    "move": "true",
+                },
+            ),
+            (
+                ["a-18.0.1.1.0", "b-18.0.2.1.0"],
+                {"sha": second, "tags": "b-18.0.2.1.0", "move": "true"},
+            ),
+        )
+    ):
+        clone, out = Path(tmp, f"clone{n}"), Path(tmp, f"out{n}")
+        og("clone", "-q", str(origin), str(clone))
+        subprocess.run(
+            ["bash", "-c", pick],
+            cwd=clone,
+            check=True,
+            env={
+                **os.environ,
+                "RELEASED": json.dumps([{"path": "x", "tag": t} for t in released]),
+                "RELEASE_BRANCH": "18.0-release",
+                "GITHUB_OUTPUT": str(out),
+            },
+        )
+        got = dict(line.split("=", 1) for line in out.read_text().splitlines())
+        assert want.items() <= got.items(), (released, got)
+sync_run = next(s["run"] for s in rp["sync"]["steps"] if "git add" in s.get("run", ""))
+assert "git add -A --" in sync_run and "commit -am" not in sync_run, sync_run
 
 # 6b. The production flow: production is written only from a tag on the integration
 # branch (a dispatch's included), checked before the token; the versions commit adds the
