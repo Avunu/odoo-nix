@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.8.1](https://github.com/Avunu/odoo-nix/compare/v3.8.0...v3.8.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** bump the ocb group with 3 updates ([#261](https://github.com/Avunu/odoo-nix/issues/261)) ([3623fe0](https://github.com/Avunu/odoo-nix/commit/3623fe0f2bfe0837d3c596fba0186ae9d9fba3a3))
+* **odoo-ls:** pin git dependency hashes instead of fetching at eval ([#233](https://github.com/Avunu/odoo-nix/issues/233)) ([80c5203](https://github.com/Avunu/odoo-nix/commit/80c520308ef045f5cf143874e48d48e05bc7ce09))
+* **standards:** wrap AGENTS.md as Prettier does with release branches on ([#268](https://github.com/Avunu/odoo-nix/issues/268)) ([37b59f0](https://github.com/Avunu/odoo-nix/commit/37b59f0358d53bd116572bc784ab16bb108268a2))
+
 ## [3.8.0](https://github.com/Avunu/odoo-nix/compare/v3.7.0...v3.8.0) (2026-12-24)
 
 
