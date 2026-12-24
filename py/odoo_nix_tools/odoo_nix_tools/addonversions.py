@@ -1,8 +1,9 @@
-"""Addon versions and migration folders under the ``production`` branching (DESIGN.md
-§2.2, ``production.py``).
+"""Addon versions and migration folders the release names (DESIGN.md §2.2): under the
+``production`` branching (``production.py``), and under ``series`` with
+``releases.release-branch`` (``releaseplease.py``).
 
 Odoo runs ``migrations/<version>/`` scripts when an addon's manifest version rises past
-the installed one. Under ``production`` a developer never writes either version:
+the installed one. Under these flows a developer never writes either version:
 
 - scripts go in ``migrations/next/`` (Odoo skips any folder that is not a version, so a
   script left there never runs, where ``0.0.0`` would run on every upgrade);
@@ -12,7 +13,11 @@ the installed one. Under ``production`` a developer never writes either version:
   both on the integration branch, so it keeps every release's folder and ``next`` is
   empty again.
 
-The functions here take the checkout's root and its addons directory (``custom``); they
+Under ``series`` each addon has a version of its own, so ``odoo-nix release sync`` does
+the same per released addon (``set_versions``), with release-please's version for it.
+
+The functions here take the checkout's root and its addons directory (``custom``, or
+``.`` in an addon repository); they
 return the lines the command prints and raise ``ConfigError`` for a refusal, before they
 write anything.
 """
@@ -21,6 +26,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 from standards_core.common.report import ConfigError
@@ -83,6 +89,18 @@ def folder_triplet(name: str) -> Triplet | None:
     return None
 
 
+def _above(name: str, series: str, wanted: Triplet) -> bool:
+    """Whether the migration folder ``name`` is above ``<series>.<wanted>``. One of an
+    older series never is (Odoo compares the whole version), and one of a newer always."""
+    triplet = folder_triplet(name)
+    if triplet is None:
+        return False
+    major = int(series.split(".")[0])
+    parts = name.split(".")
+    folder_major = int(parts[0]) if len(parts) == 5 else major
+    return (folder_major, triplet) > (major, wanted)
+
+
 def release_manifest(
     where: str, text: str, folders: set[str], release: str
 ) -> tuple[str, str | None]:
@@ -101,8 +119,7 @@ def release_manifest(
             "the first release must be at least that (a `Release-As:` footer sets it)"
         )
     for name in sorted(folders):
-        triplet = folder_triplet(name)
-        if triplet is not None and triplet > wanted:
+        if _above(name, series, wanted):
             raise ConfigError(
                 f"{where}/migrations/{name} is above release {release}: "
                 "its scripts would never run (a `Release-As:` footer sets the release)"
@@ -119,6 +136,12 @@ def release_manifest(
 
 
 # --- working-tree commands -----------------------------------------------------------
+
+
+def addon_path(addons_dir: str, name: str) -> str:
+    """An addon's path relative to the root: ``custom/core``, or ``web_x`` where the
+    addons are at the root (an addon repository)."""
+    return name if addons_dir in ("", ".") else f"{addons_dir}/{name}"
 
 
 def manifest_paths(root: Path, addons_dir: str) -> list[Path]:
@@ -162,7 +185,7 @@ def folder_problems(root: Path, addons_dir: str) -> list[str]:
     found: list[str] = []
     for manifest in installable_paths(root, addons_dir):
         base = manifest.parent
-        where = f"{addons_dir}/{base.name}"
+        where = addon_path(addons_dir, base.name)
         path = f"{where}/__manifest__.py"
         try:
             split_odoo_version(
@@ -184,30 +207,40 @@ def folder_problems(root: Path, addons_dir: str) -> list[str]:
     return found
 
 
+def addon_problems(root: Path, where: str, release: str | None) -> list[str]:
+    """What stops the addon at ``where`` from being shipped: it is not at ``release``'s
+    version (``None``: this release does not have it), or it has scripts in ``next``."""
+    found: list[str] = []
+    if release is not None:
+        path = f"{where}/__manifest__.py"
+        wanted = release_triplet(release)
+        try:
+            version = manifest_version((root / path).read_text(encoding="utf-8"), path)
+            series, _ = split_odoo_version(version, path)
+        except ConfigError as e:
+            return [str(e)]
+        want = f"{series}.{'.'.join(map(str, wanted))}"
+        if version != want:
+            found.append(f"{path} is at {version}, not {want}")
+    if PENDING in _folders(root / where):
+        found.append(f"{where}/migrations/{PENDING} still has scripts")
+    return found
+
+
 def release_problems(root: Path, addons_dir: str, release: str) -> list[str]:
     """What stops ``release`` from being on production.
 
     An addon not at the release's version, or scripts still in ``next``: the release
     PR's ``versions`` job did not run, or its commit was lost.
     """
-    wanted = release_triplet(release)
-    found: list[str] = []
-    for manifest in installable_paths(root, addons_dir):
-        where = f"{addons_dir}/{manifest.parent.name}"
-        path = f"{where}/__manifest__.py"
-        text = manifest.read_text(encoding="utf-8")
-        try:
-            version = manifest_version(text, path)
-            series, _ = split_odoo_version(version, path)
-        except ConfigError as e:
-            found.append(str(e))
-            continue
-        want = f"{series}.{'.'.join(map(str, wanted))}"
-        if version != want:
-            found.append(f"{path} is at {version}, not {want}")
-        if PENDING in _folders(manifest.parent):
-            found.append(f"{where}/migrations/{PENDING} still has scripts")
-    return found
+    release_triplet(release)
+    return [
+        problem
+        for manifest in installable_paths(root, addons_dir)
+        for problem in addon_problems(
+            root, addon_path(addons_dir, manifest.parent.name), release
+        )
+    ]
 
 
 def apply_release(root: Path, addons_dir: str, release: str) -> list[str]:
@@ -216,15 +249,25 @@ def apply_release(root: Path, addons_dir: str, release: str) -> list[str]:
     Safe to run again: an addon already at the version with no ``next`` is left alone.
     Returns a line for each addon changed.
     """
+    return set_versions(
+        root,
+        {
+            addon_path(addons_dir, manifest.parent.name): release
+            for manifest in installable_paths(root, addons_dir)
+        },
+    )
+
+
+def set_versions(root: Path, releases: Mapping[str, str]) -> list[str]:
+    """Set each addon of ``releases`` (its path -> its ``X.Y.Z``) to that version and
+    name its pending scripts; a line for each addon changed."""
     # Every addon is checked before any is written: a refusal leaves the tree as it was.
     plan: list[tuple[Path, str, str, str | None]] = []
-    for manifest in installable_paths(root, addons_dir):
+    for where, release in releases.items():
+        manifest = root / where / "__manifest__.py"
         text = manifest.read_text(encoding="utf-8")
         new_text, folder = release_manifest(
-            f"{addons_dir}/{manifest.parent.name}",
-            text,
-            _folders(manifest.parent),
-            release,
+            where, text, _folders(manifest.parent), release
         )
         plan.append((manifest, text, new_text, folder))
     changed: list[str] = []
@@ -259,7 +302,7 @@ def rehearse(root: Path, addons_dir: str) -> list[str]:
         if not pending.is_dir() or not any(pending.glob("*.py")):
             continue
         text = manifest.read_text(encoding="utf-8")
-        where = f"{addons_dir}/{addon}/__manifest__.py"
+        where = f"{addon_path(addons_dir, addon)}/__manifest__.py"
         old = manifest_version(text, where)
         series, (major, minor, patch) = split_odoo_version(old, where)
         new = f"{series}.{major}.{minor}.{patch + 1}"
@@ -290,7 +333,7 @@ def rehearse_undo(root: Path, addons_dir: str) -> list[str]:
     for addon, pair in done.items():
         manifest = root / addons_dir / addon / "__manifest__.py"
         text = manifest.read_text(encoding="utf-8")
-        where = f"{addons_dir}/{addon}/__manifest__.py"
+        where = f"{addon_path(addons_dir, addon)}/__manifest__.py"
         if manifest_version(text, where) != pair["new"]:
             raise ConfigError(f"{where} is not at {pair['new']}: undo it by hand")
         folder = manifest.parent / "migrations" / pair["new"]

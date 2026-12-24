@@ -5,7 +5,10 @@ way OCA works: pull requests go to the series they are for, and series are devel
 parallel. Releases are tags, cut by release-please on each series branch: its release PR
 raises each changed addon's version and writes its ``CHANGELOG.md``; merging it tags
 ``<addon>-<series>.x.y.z`` and publishes a GitHub release carrying the addon's zip and
-wheel (``odoo-nix release``, ``releaseplease.py``). No branch is moved.
+wheel (``odoo-nix release``, ``releaseplease.py``). No branch is moved, unless
+``releases.release-branch`` is on: then the release PR also renames each released
+addon's ``migrations/next`` to its version, and the CI App fast-forwards
+``<series>-release`` (``18.0-release``) to the release, for projects to follow.
 
 ``production`` (a project): pull requests go to ``main``. release-please keeps one release
 PR open there (the whole project is one release unit: ``version.txt``, ``CHANGELOG.md``,
@@ -56,6 +59,8 @@ EXEMPT = (
     "static/description/**",
 )
 _RELEASE_AS = re.compile(r"^Release-As:", re.IGNORECASE | re.MULTILINE)
+# The footers that make release-please release whatever the commit's type is.
+RELEASE_FOOTER = re.compile(r"^(?:BREAKING[ -]CHANGE|(?i:Release-As)):", re.MULTILINE)
 
 
 def _series(cfg: Mapping[str, Any], facts: Facts) -> str:
@@ -103,9 +108,16 @@ class OdooSeries:
         return []
 
     def tag_problem(self, tag: str, cfg: Mapping[str, Any], facts: Facts) -> str | None:
-        # No odoo-series flow moves a branch to a tag: under series the tags are
-        # release-please's and no branch follows them.
-        return "odoo-series releases make no tags" if tag else None
+        # Only series with a release branch moves a branch to a tag, and only to a tag of
+        # its own series: under the other flows no branch follows one.
+        if not tag:
+            return None
+        if not series_release_branch(cfg, facts):
+            return "odoo-series releases make no tags"
+        series = _series(cfg, facts)
+        if parse_tag(tag, series) is None:
+            return f"it is no <addon>-{series}.x.y.z tag"
+        return None
 
 
 class ManifestTool:
@@ -162,6 +174,35 @@ def tag(addon: str, version: str) -> str:
     return f"{addon}-{version}"
 
 
+def parse_tag(name: str, series: str) -> tuple[str, str] | None:
+    """``(addon, x.y.z)`` of a release tag of ``series``, None for any other name."""
+    addon, _, version = name.rpartition("-")
+    found = SERIES_VERSION.match(version)
+    if not addon or found is None or found["series"] != series:
+        return None
+    return addon, f"{found['x']}.{found['y']}.{found['z']}"
+
+
+# The release branch of a series is `<series><suffix>`: 18.0-release. The integration
+# ruleset's `*.0` does not match it, so it has a ruleset of its own.
+RELEASE_SUFFIX = "-release"
+
+
+def series_release_branch(cfg: Mapping[str, Any], facts: Mapping[str, Any]) -> str:
+    """The branch a ``series`` release moves (``18.0-release``), "" unless the addon
+    repository turned ``releases.release-branch`` on."""
+    releases = cfg.get("releases") or {}
+    series = _series(cfg, facts)
+    if (
+        releases.get("branching") != SERIES
+        or not releases.get("release-branch")
+        or facts.get("shape") != "addons"
+        or not series
+    ):
+        return ""
+    return f"{series}{RELEASE_SUFFIX}"
+
+
 def rp_branch(integration: str) -> str:
     """The head branch of release-please's release PR on ``integration``: an addon
     repository's series branch, or a project's ``main``."""
@@ -184,11 +225,17 @@ BRANCHING = MappingProxyType(
         ),
         SERIES: Branching(
             name=SERIES,
-            # The core moves nothing: release-please tags, and no branch follows a tag.
+            # release-please tags. "none", not the core's "tags", with a release branch
+            # too: the core's audit of that flow (A2, A11) looks for one `v*` tag for the
+            # whole repository, and an addon repository has one per addon.
             flow="none",
             # discover.derive sets the series; a checkout without one has no default.
             integration=lambda cfg: str(cfg.get("series") or ""),
-            release_branch=lambda cfg, facts: "",
+            release_branch=series_release_branch,
+            # Every series' release branch, as the integration ruleset covers `*.0`. It
+            # is applied only where there is a release branch.
+            release_pattern=f"refs/heads/*.0{RELEASE_SUFFIX}",
+            release_label=f"*.0{RELEASE_SUFFIX}",
             # The tags ruleset (`<addon>-<series>.x.y.z` tags: fleet.repo_policy_values).
             tags=True,
         ),

@@ -23,7 +23,9 @@ an addon repository under ``series``: one integration ruleset for every series b
 (``refs/heads/*.0``: they are developed in parallel, each its own integration branch), and
 a tags ruleset over every tag (``<addon>-<series>.x.y.z``), through odoo-nix's own
 ``repo-policy/rulesets/integration.json`` (``{integration_label}``,
-``{integration_refs}``).
+``{integration_refs}``). With ``releases.release-branch`` on, the core also adds the
+"*.0-release (release automation only)" ruleset (``release.BRANCHING``), which the CI App
+alone bypasses.
 
 ``AUDIT_ROWS``: A12 (an addon repository's branches against its series and Dependabot's
 targets) and A13 (a project's submodules on its series).
@@ -31,8 +33,8 @@ targets) and A13 (a project's submodules on its series).
 ``doctor_rows``: what the ``develop+series`` release flow needs from the repository: the
 CI App's client-ID variable and private-key secret (``ci.github-app``), and a
 ``repo-policy.release-bypass`` naming that App by its numeric id (the ``series`` flow
-needs the App's variable and secret only, the ``production`` flow both: the App is the
-only writer of the ``production`` branch); and, for a project
+needs the App's variable and secret only, and the bypass too with a release branch; the
+``production`` flow both: the App is the only writer of the ``production`` branch); and, for a project
 without an App, how its ``project-update`` pull requests get CI. For every repository with
 ``ci`` on: ``ci.submodule-app`` is not the CI App; and a project whose ``.gitmodules`` names
 a repository of its owner that is not public has a ``ci.submodule-app`` (an App with
@@ -56,7 +58,7 @@ from standards_core.commands.repo.doctor import Row as DoctorRow
 from standards_core.common import github, repo_policy
 from standards_core.common.github import GitHubError
 
-from odoo_nix_tools import checks, discover
+from odoo_nix_tools import checks, discover, release
 
 if TYPE_CHECKING:
     from standards_core.commands.repo.audit import Audit
@@ -151,11 +153,11 @@ def _series(a: Audit) -> tuple[str, str]:
 
 def _release_pattern(a: Audit) -> str:
     """The release ruleset's ``refs/heads/…`` pattern, or "" when there is none."""
-    release = a.t.release_branch
-    if not release:
+    branch = a.t.release_branch
+    if not branch:
         return ""
     values = repo_policy.values(
-        a.product, a.t.cfg, a.t.modules, a.t.gates, release_branch=release
+        a.product, a.t.cfg, a.t.modules, a.t.gates, release_branch=branch
     )
     return str(values.get("release_pattern") or "")
 
@@ -209,7 +211,8 @@ def _a12(a: Audit) -> tuple[str, str]:
 
 def _a13(a: Audit) -> tuple[str, str]:
     """Every submodule of a project follows its series (``branch = <series>`` in
-    ``.gitmodules``), so ``odoo project update`` moves each one along it."""
+    ``.gitmodules``, or ``<series>-release`` where the addon repository has one), so
+    ``odoo project update`` moves each one along it."""
     if a.t.cfg.get("shape") != "project":
         return NA, "an addon repository has no submodules to pin"
     series = str(a.t.cfg.get("series") or a.t.facts.get("series") or "")
@@ -221,11 +224,15 @@ def _a13(a: Audit) -> tuple[str, str]:
     wrong = [
         f"{s['path']} ({s.get('branch') or 'no branch'})"
         for s in subs
-        if s.get("branch") != series
+        if not discover.on_series(s, series)
     ]
     if wrong:
         return RED, f"not on branch = {series}: {', '.join(wrong)}"
-    return GREEN, f"{len(subs)} submodule(s) on {series}"
+    released = sum(s.get("branch") != series for s in subs)
+    detail = f"{len(subs)} submodule(s) on {series}"
+    if released:
+        detail += f", {released} of them on {series}{release.RELEASE_SUFFIX}"
+    return GREEN, detail
 
 
 AUDIT_ROWS: Mapping[str, RowSpec] = MappingProxyType(
@@ -238,7 +245,11 @@ AUDIT_ROWS: Mapping[str, RowSpec] = MappingProxyType(
             _a12,
         ),
         # Projects; n/a in an addon repository.
-        "A13": RowSpec("every submodule pins `branch = <series>`", "ci", _a13),
+        "A13": RowSpec(
+            "every submodule pins `branch = <series>`, or `<series>-release`",
+            "ci",
+            _a13,
+        ),
     }
 )
 
@@ -443,8 +454,17 @@ def doctor_rows(r: str, rc: RepoConfig) -> tuple[list[DoctorRow], list[str]]:
         rows.append(_bypass_row(cfg, settings))
     elif modules.get("releases") and _tags_flow(cfg):
         # release-please opens its PR with the App's token, so CI runs on it, and
-        # pushes the manifest versions to it; nothing bypasses a ruleset.
+        # pushes the manifest versions to it; nothing bypasses a ruleset, except the
+        # App on `<series>-release`, where the repository has it.
         rows += _app_rows(r, cfg, settings)
+        if rc.release_branch:
+            rows.append(
+                _bypass_row(
+                    cfg,
+                    settings,
+                    f"the ruleset of {rc.release_branch} lets only the CI App move it",
+                )
+            )
     elif modules.get("releases") and _production_flow(cfg):
         # The release PR and the tag are release-please's, with the App's token; the
         # `production` branch's ruleset admits the App alone, which writes it.
