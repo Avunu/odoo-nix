@@ -41,27 +41,13 @@ jobs:
       contents: read # the checkout
       id-token: write # the push: niks3 takes the job's OIDC token, no secret
     steps:
-      # A self-hosted runner reuses $RUNNER_TEMP, and its own cleanup leaves what an earlier
-      # job made read-only (copies out of the Nix store): clear it, keeping the runner's _* files.
-      - if: runner.environment != 'github-hosted'
-        name: Clear what an earlier job left in the runner's temp dir
-        working-directory: ${{ runner.temp }}
-        run: |
-          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 ! -name '_*' ! -type l -exec chmod -R u+w {} +
-          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 ! -name '_*' -exec rm -rf {} +
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@208acf4fa41b777d737ecbf7960767fb1f272feb # nix-devops v1.23.0
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-        if: runner.environment == 'github-hosted'
-        with:
-          determinate: false
-
-      # After the installer: the action appends to NIX_CONFIG for the steps after it. With no
-      # inputs it only accepts flake.nix's nixConfig, which names the caches.
-      - uses: Avunu/nix-devops/.github/actions/nix-cache@6be5b9f8acf77ab847f428da560379084d118f1c # nix-devops v1.21.0
+      - uses: Avunu/nix-devops/.github/actions/setup-nix@208acf4fa41b777d737ecbf7960767fb1f272feb # nix-devops v1.23.0
 
       # Each check's inputs, not the check: a check's output is a marker, and what a project
       # reuses is what it was built from. They are built as installables (`<drv>^out`), so a
@@ -85,7 +71,7 @@ jobs:
           sort -u -o "$out" "$out"
           echo "$(wc -l < "$out") paths"
 
-      - uses: Avunu/nix-devops/.github/actions/nix-cache@6be5b9f8acf77ab847f428da560379084d118f1c # nix-devops v1.21.0
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@208acf4fa41b777d737ecbf7960767fb1f272feb # nix-devops v1.23.0
         with:
           push: ${{ runner.temp }}/out-paths
           url: https://cache.avunu.io/odoo-nix
