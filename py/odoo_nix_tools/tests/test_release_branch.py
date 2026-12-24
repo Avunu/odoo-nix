@@ -9,8 +9,9 @@ import unittest
 from typing import Any, ClassVar
 
 import yaml
-from odoo_nix_tools import release, releaseplease
+from odoo_nix_tools import policy, release, releaseplease
 from odoo_nix_tools.product import PRODUCT
+from standards_core.commands import policy as core_policy
 from standards_core.common import repo_policy
 from standards_core.common.report import ConfigError
 from support import SyncCase, TempRepos, git, need_root, run_cli
@@ -184,6 +185,105 @@ class Release(TempRepos):
         for tag, why in (("v1", "is no"), ("gone-18.0.1.0.0", "no installable")):
             with self.assertRaisesRegex(ConfigError, why):
                 self.problems(tag)
+
+
+class PrCheck(TempRepos):
+    """Migration scripts in a pull request to the series branch."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.root = self.make_tree(
+            {
+                "web_a/__manifest__.py": MANIFEST % ("A", "18.0.1.0.0"),
+                "web_a/migrations/18.0.1.0.0/post.py": "# shipped\n",
+                "web_a/migrations/next/pre.py": "# pending\n",
+                "old/__manifest__.py": '{"version": "17.0.1.0.0", "installable": False}',
+            }
+        )
+        git(self.root, "branch", "-m", "18.0")
+        git(self.root, "checkout", "-q", "-b", "topic")
+
+    def check(
+        self,
+        files: dict[str, str],
+        title: str = "fix(web_a): x",
+        *,
+        cfg: dict[str, Any] = CFG,
+        base: str = "18.0",
+        head_ref: str = "topic",
+        body: str = "",
+    ) -> list[str]:
+        for rel, text in files.items():
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", f"{title}\n\n{body}")
+        pr = core_policy.pr_context(
+            self.root,
+            core_policy.Rules(
+                scheme=PRODUCT.version_schemes["odoo-series"],
+                cfg=cfg,
+                facts=FACTS,
+                integration="18.0",
+            ),
+            base=base,
+            head_sha=git(self.root, "rev-parse", "HEAD").strip(),
+            head_ref=head_ref,
+            title=title,
+            author="someone",
+        )
+        return policy.pr_checks(pr)
+
+    NAMED: ClassVar = {"web_a/migrations/18.0.1.1.0/post.py": ""}
+    NEXT: ClassVar = {"web_a/migrations/next/post.py": ""}
+
+    def test_a_hand_named_folder_is_refused(self) -> None:
+        [found] = self.check(self.NAMED)
+        self.assertIn("put it in web_a/migrations/next/", found)
+
+    def test_a_folder_that_is_there_stays_valid(self) -> None:
+        self.assertEqual(
+            self.check({"web_a/migrations/18.0.1.0.0/post.py": "# fixed\n"}), []
+        )
+
+    def test_the_release_pr_names_it(self) -> None:
+        self.assertEqual(self.check(self.NAMED, head_ref=release.rp_branch("18.0")), [])
+
+    def test_next_needs_a_type_that_releases(self) -> None:
+        [found] = self.check(self.NEXT, "refactor(web_a): x")
+        self.assertIn("makes no release", found)
+
+    def test_types_that_release(self) -> None:
+        for title in ("feat: x", "fix(web_a): x", "perf: x", "refactor(web_a)!: x"):
+            with self.subTest(title=title):
+                self.assertEqual(self.check({**self.NEXT, "x": title}, title), [])
+
+    def test_a_footer_releases(self) -> None:
+        self.assertEqual(
+            self.check(self.NEXT, "chore(web_a): x", body="Release-As: 1.4.0"), []
+        )
+
+    def test_a_pending_script_may_be_edited_under_any_type(self) -> None:
+        self.assertEqual(
+            self.check({"web_a/migrations/next/pre.py": "# y\n"}, "refactor: x"), []
+        )
+
+    def test_a_new_addon_brings_its_history_but_no_pending_script(self) -> None:
+        files = {
+            "web_n/__manifest__.py": MANIFEST % ("N", "18.0.1.0.0"),
+            "web_n/migrations/18.0.0.9.0/post.py": "",
+            "web_n/migrations/next/post.py": "",
+            # Installable from now on: as new to release-please as web_n.
+            "old/migrations/18.0.1.0.0/post.py": "",
+        }
+        [found] = self.check(files, "feat(web_n): add")
+        self.assertIn("web_n is new here", found)
+
+    def test_not_where_it_is_off_nor_on_a_stacked_base(self) -> None:
+        self.assertEqual(self.check(self.NAMED, cfg=OFF), [])
+        git(self.root, "branch", "parent", "18.0")
+        self.assertEqual(self.check(self.NEXT, "refactor: x", base="parent"), [])
 
 
 class Synced(SyncCase):
