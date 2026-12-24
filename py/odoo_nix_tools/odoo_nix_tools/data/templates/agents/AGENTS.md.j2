@@ -32,12 +32,12 @@ them while you work, not after CI fails.
    folder that is already named for a version.
 {% elif release_please and branches.release %}
 6. **Do not change versions, changelogs or migration folder names by hand.**
-   release-please owns `.release-please-manifest.json`, `CHANGELOG.md` and the version in
-   each `__manifest__.py`; its release pull request moves them. Put new migration scripts
-   in `migrations/next/`, in a pull request whose title makes a release (`fix`, `feat`,
-   `perf`): the release pull request renames it to the addon's version. pr-policy refuses
-   a new script in a folder that is already named for a version. Projects follow
-   `{{ branches.release }}`, which only a release moves.
+   release-please owns `.release-please-manifest.json`, `CHANGELOG.md` and the version
+   in each `__manifest__.py`; its release pull request moves them. Put new migration
+   scripts in `migrations/next/`, in a pull request whose title makes a release (`fix`,
+   `feat`, `perf`): the release pull request renames it to the addon's version.
+   pr-policy refuses a new script in a folder that is already named for a version.
+   Projects follow `{{ branches.release }}`, which only a release moves.
 {% elif release_please %}
 6. **Do not change versions or changelogs by hand.** release-please owns
    `.release-please-manifest.json`, `CHANGELOG.md` and the version in each
