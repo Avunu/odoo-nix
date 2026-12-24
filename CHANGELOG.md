@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.7.0](https://github.com/Avunu/odoo-nix/compare/v3.6.1...v3.7.0) (2026-12-24)
+
+
+### Features
+
+* **release:** a &lt;series&gt;-release branch that only a release moves ([#264](https://github.com/Avunu/odoo-nix/issues/264)) ([96164bc](https://github.com/Avunu/odoo-nix/commit/96164bc222279dc5f0d7a8fe50a11937ca5b96c5))
+
 ## [3.6.1](https://github.com/Avunu/odoo-nix/compare/v3.6.0...v3.6.1) (2026-12-23)
 
 
