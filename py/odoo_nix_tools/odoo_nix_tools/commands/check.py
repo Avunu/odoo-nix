@@ -12,7 +12,8 @@ there is none) and stages it; oca-gen-addon-icon never replaces an icon that exi
 wrong one stays reported.
 
 ``submodules`` (projects): every ``.gitmodules`` entry follows the series branch
-(``branch = <series>``), which ``odoo project update`` moves it along.
+(``branch = <series>``, or ``<series>-release`` outside OCA), which ``odoo project
+update`` moves it along.
 
 Exit 0, 1 with one line per problem, 2 for the configuration, 3 for the environment.
 """
@@ -156,7 +157,7 @@ def submodules_problems(rc: RepoConfig) -> list[Problem]:
     out = []
     for entry in rc.facts.get("submodules", []):
         branch = entry.get("branch")
-        if branch != series_name:
+        if not discover.on_series(entry, series_name):
             have = f"branch = {branch}" if branch else "no branch"
             out.append(
                 Problem(

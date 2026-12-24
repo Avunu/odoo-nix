@@ -567,6 +567,18 @@ other than the series.
 - **Repo policy** (`fleet.repo_policy_values`, odoo-nix's own `repo-policy/rulesets/integration.json` with
   `{integration_label}` and `{integration_refs}`): one integration ruleset over `refs/heads/*.0`, no bypass, and
   the core's tags ruleset over `refs/tags/*`. Doctor checks the App's variable and secret.
+- **Release branch** (2026-12-24, `releases.release-branch`, off by default: it adds a branch, a ruleset that
+  needs `repo-policy.release-bypass`, and stricter pull-request rules): `<series>-release`
+  (`release.series_release_branch`), which projects' submodules follow. `flow` stays `"none"`: the core's `tags`
+  audit rows (A2, A11) expect one `v*` tag for the repository. `release sync` also names each released addon's
+  `migrations/next/` (`addonversions.set_versions`, shared with `production`); the `release-branch` job runs
+  `odoo-nix release check <tags>` and then `standards-release-ff` with one of the release's tags
+  (`OdooSeries.tag_problem` accepts this series' tags). The check refuses scripts in `next/` in any installable
+  addon, not only a released one: the commit has that addon's new code either way. A missing branch is created at
+  the series head by the `release-please` job. `pr_checks` refuses new version-named folders, and scripts in
+  `next/` that no release would name (`releaseplease.makes_release`: release-please skips an empty changelog, so a
+  hidden type makes none; a new addon's first release is its manifest's version). Ruleset: the core's
+  `release-branch.json` over `refs/heads/*.0-release`; the integration ruleset's `*.0` does not match it.
 
 #### 2.2.2 `production`: a project's release-please releases and its `production` branch (3.4)
 
@@ -813,7 +825,7 @@ AUDIT_ROWS = {
         _a12,
     ),
     "A13": RowSpec(
-        "every submodule pins `branch = <series>`", "ci", _a13
+        "every submodule pins `branch = <series>`, or `<series>-release`", "ci", _a13
     ),  # projects; n/a for addons
 }
 
@@ -1958,7 +1970,7 @@ def icons(ctx: CheckContext, fix: bool) -> list[str]:
     # --fix: tools/.venv/bin/oca-gen-addon-icon for each failing addon with --src-icon=<pin-path standards-profile>/<src-icon>
     # (flags checked against the pinned maintainer-tools at stage O7); no src-icon file → exit 2
 def submodules(ctx: CheckContext) -> list[str]:
-    # every .gitmodules entry has branch = <series> (projects; project A 72 entries, project B 24, all 18.0 today)
+    # every .gitmodules entry has branch = <series>, or <series>-release outside OCA (projects; project A 72 entries, project B 24, all 18.0 today)
 ```
 
 Exit 0, 1 with one line per problem, 2, 3. `--format github` annotates `file=<addon>/__manifest__.py`.

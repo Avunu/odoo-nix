@@ -3,7 +3,7 @@ title: Production releases
 description: The project release flow, `releases.branching = "production"`, where release-please releases `main` as one version and a robot writes each release to a `production` branch, with the addons' manifest versions and migration folders named by the release.
 order: 5
 tags: [standards, releases, production, release-please, migrations, projects]
-updated: 2026-12-11
+updated: 2026-12-24
 ---
 
 A project (an Odoo deployment: `custom/` addons, a `flake.nix`, a root `pyproject.toml`) has no addon repository's series branches. It has `main`, where work lands, and the servers that run it. With `releases.branching = "production"` a release is a tag on `main`, and **`production`** is a branch that holds one complete, ready-to-run commit per release. Nobody commits to `production`: the release workflow does.
@@ -71,6 +71,8 @@ One version covers every custom addon together: `X.Y.Z` in `version.txt`, `.rele
 A `Release-As: 1.0.0` footer in a commit body sets the next version by hand, for example to leave 0.x or to start at a version the migrations need (below).
 
 ## Addon versions and migrations
+
+An addon repository can name its migrations the same way, with a version per addon: [The release branch](versioning.md#the-release-branch).
 
 Odoo reads an addon's manifest `version` to decide which migration scripts a database runs: every folder `migrations/<version>/` above the installed version and up to the new one. Nobody writes those versions by hand. The release gives them out:
 

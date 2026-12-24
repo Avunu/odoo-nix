@@ -1,9 +1,15 @@
-"""``odoo-nix release sync|unreleased|package`` (DESIGN.md §2.2, ``releaseplease.py``):
+"""``odoo-nix release sync|check|unreleased|package`` (DESIGN.md §2.2, ``releaseplease.py``):
 the steps of the ``series`` release flow that release-please cannot take.
 
 ``sync``: write each addon's version from ``.release-please-manifest.json`` into its
 ``__manifest__.py`` (the release workflow runs it on release-please's PR branch, then
-commits and pushes what changed). Prints the manifests it changed.
+commits and pushes what changed). Prints the manifests it changed. With
+``releases.release-branch`` on, it also renames each released addon's ``migrations/next``
+to the version.
+
+``check [TAG ...]`` (``releases.release-branch``): whether ``<series>-release`` may move to
+the checkout, the commit the release tags name: each released addon is at its tag's
+version, and no addon has scripts in ``migrations/next``. If not, how to recover.
 
 ``unreleased``: each installable addon that has no release on this series yet, as JSON
 (``[{"path", "tag"}]``), from the tags the clone has (fetch them first). The release
@@ -31,10 +37,10 @@ nothing moves). A release the parent already carries gives the parent; ``--repai
 a new commit anyway, ``--allow-rollback`` builds one older than the parent's.
 
 ``rehearse [--undo]``: make the working tree look like a release, to try
-``migrations/next``.
+``migrations/next``. An addon repository with ``releases.release-branch`` has it too.
 
-Exit 0, 1 when ``sync --check`` finds a version to write (or ``production check`` a
-problem), 2 for the configuration, 3 for the environment.
+Exit 0, 1 when ``sync --check`` finds a version to write (or ``check`` or ``production
+check`` a problem), 2 for the configuration, 3 for the environment.
 """
 
 from __future__ import annotations
@@ -88,9 +94,31 @@ def _sync(rc: RepoConfig, args: argparse.Namespace) -> int:
         for path in stale:
             print(path)
         return DRIFT if stale else CLEAN
-    for path in releaseplease.sync(root, _installable(rc), _series(rc)):
-        print(path)
+    for line in releaseplease.sync(
+        root, _installable(rc), _series(rc), migrations=bool(_release_branch(rc))
+    ):
+        print(line)
     return CLEAN
+
+
+def _release_branch(rc: RepoConfig) -> str:
+    """``<series>-release`` in an addon repository that has it on, else ""."""
+    return release.series_release_branch(rc.cfg, rc.facts)
+
+
+def _check(rc: RepoConfig, args: argparse.Namespace) -> int:
+    branch = _release_branch(rc)
+    if not branch:
+        raise ConfigError(_NO_RELEASE_BRANCH)
+    found = releaseplease.branch_problems(
+        Path(rc.root), _installable(rc), _series(rc), args.tags
+    )
+    if not found:
+        print(f"{branch}: ok")
+        return CLEAN
+    for line in (*found, releaseplease.branch_recovery(branch)):
+        print(line, file=sys.stderr)
+    return DRIFT
 
 
 def _unreleased(rc: RepoConfig, args: argparse.Namespace) -> int:
@@ -145,6 +173,21 @@ def _package(rc: RepoConfig, args: argparse.Namespace) -> int:
         if built.wheel is not None:
             print(built.wheel)
     return CLEAN
+
+
+_NO_RELEASE_BRANCH = (
+    f'this step needs an addon repository with releases.branching = "{release.SERIES}"'
+    " and releases.release-branch = true"
+)
+
+
+def _require_pending(rc: RepoConfig) -> None:
+    """``rehearse`` works where a release names ``migrations/next``: a project under
+    ``production``, or an addon repository with a release branch."""
+    if rc.facts.get("shape") != "addons":
+        _require_production(rc)
+    elif not _release_branch(rc):
+        raise ConfigError(_NO_RELEASE_BRANCH)
 
 
 def _require_production(rc: RepoConfig) -> None:
@@ -230,7 +273,13 @@ PRODUCTION_STEPS = {
     "versions": _versions,
     "overlay": _overlay,
     "production": _production,
-    "rehearse": _rehearse,
+}
+# The steps of the series branching, which an addon repository runs.
+SERIES_STEPS = {
+    "sync": _sync,
+    "check": _check,
+    "unreleased": _unreleased,
+    "package": _package,
 }
 
 
@@ -240,17 +289,18 @@ def run(args: argparse.Namespace) -> int:
     if args.step in PRODUCTION_STEPS:
         _require_production(rc)
         return PRODUCTION_STEPS[args.step](rc, args)
+    if args.step == "rehearse":
+        _require_pending(rc)
+        return _rehearse(rc, args)
     _require_addons(rc)
-    return {"sync": _sync, "unreleased": _unreleased, "package": _package}[args.step](
-        rc, args
-    )
+    return SERIES_STEPS[args.step](rc, args)
 
 
 def register(sub: argparse._SubParsersAction, product: Product) -> None:
     p = sub.add_parser(
         "release",
-        help="the release flows' steps: sync, unreleased, package (series);"
-        " versions, overlay, production, rehearse (production)",
+        help="the release flows' steps: sync, check, unreleased, package (series);"
+        " versions, overlay, production (production); rehearse (both)",
         description=help_text(product, "release", __doc__ or ""),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -263,6 +313,13 @@ def register(sub: argparse._SubParsersAction, product: Product) -> None:
         "--check",
         action="store_true",
         help="write nothing; exit 1 listing each manifest whose version differs",
+    )
+    h = steps.add_parser(
+        "check",
+        help="whether <series>-release may move here: no migrations/next is left",
+    )
+    h.add_argument(
+        "tags", nargs="*", metavar="TAG", help="the release tags on this commit"
     )
     steps.add_parser(
         "unreleased",
