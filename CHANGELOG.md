@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.8.0](https://github.com/Avunu/odoo-nix/compare/v3.7.0...v3.8.0) (2026-12-24)
+
+
+### Features
+
+* **standards:** port merged pull requests to the next series ([#266](https://github.com/Avunu/odoo-nix/issues/266)) ([7b241d7](https://github.com/Avunu/odoo-nix/commit/7b241d7f03e0e6c88cac8181eb1f65497b393de4))
+
 ## [3.7.0](https://github.com/Avunu/odoo-nix/compare/v3.6.1...v3.7.0) (2026-12-24)
 
 
