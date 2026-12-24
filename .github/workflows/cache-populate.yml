@@ -1,0 +1,78 @@
+name: cache-populate
+
+# odoo-nix's own layer cache (niks3, the `odoo-nix` cache): what its consumers build on, pushed
+# on every push to main and daily, so the cache's GC (a retention in days) never drops what
+# a project's shell or build still substitutes. Projects list this cache in their flake's
+# nixConfig beside their own (docs/standards/ci.md, "The binary cache").
+#
+#   packages.x86_64-linux.*                   odoo-ls, the CLI, odoo-nix-tools, committed, ...
+#   devShells.x86_64-linux.default            this repository's dev shell
+#   checks.x86_64-linux.built-odoo-<18|19|20> what each builds on: the assembled Odoo and its
+#                                             Python environment (the OCB and PyPI builds a
+#                                             project's own lock mostly shares)
+#
+# Pushes authenticate with the job's GitHub OIDC token (nix-devops's nix-cache action): no
+# secret writes, and the cache's push rule takes only this repository's main, on push and
+# schedule. The cache is public, at the fixed URL here and in flake.nix. check.yml reads
+# the same cache.
+#
+# The runners are check.yml's. A self-hosted runner's Nix reads a cache NIX_CONFIG names only
+# for a trusted user, or when the daemon lists it in trusted-substituters.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cache-populate
+  cancel-in-progress: true
+
+jobs:
+  populate:
+    if: github.repository == 'Avunu/odoo-nix' && github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON('["self-hosted","nixos"]') }}
+    timeout-minutes: 180
+    permissions:
+      contents: read # the checkout
+      id-token: write # the push: niks3 takes the job's OIDC token, no secret
+    steps:
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: Avunu/nix-devops/.github/actions/setup-nix@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+
+      # Each check's inputs, not the check: a check's output is a marker, and what a project
+      # reuses is what it was built from. They are built as installables (`<drv>^out`), so a
+      # run that substitutes the check still has them to push.
+      - name: Build what the cache holds
+        shell: bash
+        run: |
+          set -euo pipefail
+          sys=x86_64-linux
+          out="$RUNNER_TEMP/out-paths"
+          mapfile -t packages < <(nix eval --raw ".#packages.$sys" \
+            --apply 'p: builtins.concatStringsSep "\n" (builtins.attrNames p)')
+          nix build --no-link --print-out-paths -L "${packages[@]/#/.#packages.$sys.}" > "$out"
+          nix print-dev-env -L --profile "$RUNNER_TEMP/shell" ".#devShells.$sys.default" > /dev/null
+          readlink -f "$RUNNER_TEMP/shell" >> "$out"
+          for major in 18 19 20; do
+            drv=$(nix path-info --derivation ".#checks.$sys.built-odoo-$major")
+            mapfile -t inputs < <(nix-store --query --references "$drv" | grep '\.drv$')
+            nix build --no-link --print-out-paths -L "${inputs[@]/%/^out}" >> "$out"
+          done
+          sort -u -o "$out" "$out"
+          echo "$(wc -l < "$out") paths"
+
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+        with:
+          push: ${{ runner.temp }}/out-paths
+          url: https://cache.avunu.io/odoo-nix
+          audience: https://cache.avunu.io/odoo-nix

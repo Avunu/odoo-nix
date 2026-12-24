@@ -50,7 +50,7 @@ OFF = (
     'profile = "./.standards-profile"\n=>profile = "./.standards-profile"\n\n'
     + "".join(
         f"[tool.odoo-nix.{m}]\nenable = false\n\n"
-        for m in ("ci", "releases", "repo-policy")
+        for m in ("ci", "releases", "repo-policy", "ports")
     )
 )
 
@@ -352,6 +352,22 @@ class Audit(RepoCase):
         self.assertEqual(rows["A13"]["status"], "green", rows["A13"])
         self.assertEqual(rows["A13"]["detail"], "2 submodule(s) on 18.0")
 
+    def test_a_submodule_on_a_release_branch(self) -> None:
+        url = "url = https://github.com/{}/server-tools.git\n\tbranch = {}"
+        for owner, status in (("Avunu", "green"), ("OCA", "red")):
+            with self.subTest(owner=owner):
+                self.clone_of(
+                    "standards-project",
+                    PROJECT,
+                    {
+                        ".gitmodules": f"{url.format('OCA', '18.0')}"
+                        f"=>{url.format(owner, '18.0-release')}"
+                    },
+                )
+                row = self.rows(PRODUCT, PROJECT, PROJECT_ENTRY)["A13"]
+                self.assertEqual(row["status"], status, row)
+                self.assertIn("18.0-release", row["detail"])
+
     def test_a_submodule_off_the_series(self) -> None:
         self.clone_of(
             "standards-project",
@@ -414,6 +430,28 @@ class Doctor(RepoCase):
         self.assertEqual(
             rows["repo-policy.release-bypass is the CI App (integration:123)"], "ok"
         )
+
+    def test_a_release_branch_needs_the_bypass(self) -> None:
+        self.clone_of(
+            "standards-addons",
+            ADDONS,
+            {
+                "nix/pyproject.toml": (
+                    "[tool.odoo-nix.dependabot]=>[tool.odoo-nix.releases]\n"
+                    'branching = "series"\nrelease-branch = true\n\n'
+                    '[tool.odoo-nix.repo-policy]\nrelease-bypass = "github-actions"\n\n'
+                    "[tool.odoo-nix.dependabot]"
+                )
+            },
+        )
+        _, rows, _ = self.rows(PRODUCT, ADDONS)
+        [(setting, status)] = [
+            (s, v)
+            for s, v in rows.items()
+            if s.startswith("repo-policy.release-bypass")
+        ]
+        self.assertEqual(status, "missing")
+        self.assertIn("18.0-release lets only the CI App move it", setting)
 
     def test_a_missing_variable_and_an_unreadable_secret(self) -> None:
         self.clone_of("standards-addons", ADDONS)

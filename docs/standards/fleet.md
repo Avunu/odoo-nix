@@ -3,7 +3,7 @@ title: Fleet
 description: An organisation's fleet.json, and the repo commands over it, apply, audit, doctor, rollout and targets, with odoo-nix's scorecard rows and the scheduled fleet-audit.yml.
 order: 6
 tags: [standards, fleet, repo-policy, audit, github]
-updated: 2026-12-11
+updated: 2026-12-24
 ---
 
 An organisation keeps the list of its repositories in its profile repository, as `fleet.json`. The `odoo-nix repo …` commands take that list (`--all --fleet fleet.json`) or one or more `<owner>/<repo>`.
@@ -40,7 +40,7 @@ Sets a repository's settings, labels and rulesets from the rendered `repo-policy
 - **`--phase provisional`** works on a repository that has not opted in: the integration ruleset, from the fleet entry's shape and integration branch and the fleet's profile, and the default branch moved to the integration branch.
 - **`--phase full`** needs the repository's own table, and adds the rest: the required checks (`ci / lint`, `ci / test`, `ci / pr-policy`, the gates that are on) and, under `develop+series`, the release ruleset.
 
-odoo-nix's rulesets: an addon repository's release ruleset protects its series branch alone (`refs/heads/18.0`, from `.odoo-series`), not every `*.0`, so a maintenance branch such as `17.0` still takes pull requests; its bypass actor is `repo-policy.release-bypass`, which must name the CI App by its numeric id (`"integration:123456"`) for the bump to be pushed. A project has no release branch (so its integration ruleset has no bypass actor at all), unless it releases to `production`: then its `production` branch has a release ruleset ("production (release automation only)"), whose bypass actor is the same CI App.
+odoo-nix's rulesets: an addon repository's release ruleset protects its series branch alone (`refs/heads/18.0`, from `.odoo-series`), not every `*.0`, so a maintenance branch such as `17.0` still takes pull requests; its bypass actor is `repo-policy.release-bypass`, which must name the CI App by its numeric id (`"integration:123456"`) for the bump to be pushed. A project has no release branch (so its integration ruleset has no bypass actor at all), unless it releases to `production`: then its `production` branch has a release ruleset ("production (release automation only)"), whose bypass actor is the same CI App. An addon repository under `series` with a [release branch](versioning.md#the-release-branch) has one ruleset for all of them ("*.0-release (release automation only)"), with the same bypass actor.
 
 ## `repo audit`
 
@@ -57,7 +57,7 @@ The scorecard: for each repository, a shallow clone of its integration branch, a
 | A10 | `dependabot` | the last nix bump merged with its relock; odoo-nix and the profile current |
 | A11 | `releases` | a release tag exists (tags flow only; n/a under odoo-series) |
 | A12 | `releases` | (addon repositories) the fleet entry's `branches` list the series `.odoo-series` names; Dependabot targets the integration branch and no branch the release ruleset protects |
-| A13 | `ci` | (projects) every submodule's `.gitmodules` entry has `branch = <series>` |
+| A13 | `ci` | (projects) every submodule's `.gitmodules` entry has `branch = <series>`, or `<series>-release` outside OCA |
 
 A12 and A13 are odoo-nix's; the rest are standards-core's. `--format md|json`, `--out FILE`, and `--issue --issue-repo <owner/repo>` keeps one `scorecard: <repo>` issue per repository there. Exit 1 when any row is amber or red.
 
@@ -95,4 +95,4 @@ jobs:
       AUDIT_TOKEN: ${{ secrets.AUDIT_TOKEN }}
 ```
 
-Inputs: `fleet` (default `fleet.json`), `issue-repo` (default none), `against` (`pinned` or `latest`), `runs-on`. It installs the odoo-nix-tools the profile repository pins (devops-nix's `standards-install`) and runs `odoo-nix repo audit --all` through `standards-fleet-audit`: the scorecard goes to the job summary and, with `issue-repo`, to the issues, and the job fails when any row is amber or red. `AUDIT_TOKEN` is a read-only token over the fleet (Administration, Contents, Actions and Variables read; Secrets read for the doctor rows); without it the rows that need it read `unknown`.
+Inputs: `fleet` (default `fleet.json`), `issue-repo` (default none), `against` (`pinned` or `latest`), `runs-on`. It installs the odoo-nix-tools the profile repository pins (nix-devops's `standards-install`) and runs `odoo-nix repo audit --all` through `standards-fleet-audit`: the scorecard goes to the job summary and, with `issue-repo`, to the issues, and the job fails when any row is amber or red. `AUDIT_TOKEN` is a read-only token over the fleet (Administration, Contents, Actions and Variables read; Secrets read for the doctor rows); without it the rows that need it read `unknown`.

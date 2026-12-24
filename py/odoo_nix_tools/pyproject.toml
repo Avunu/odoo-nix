@@ -10,15 +10,15 @@ build-backend = "flit_core.buildapi"
 [project]
 name = "odoo-nix-tools"
 # release-please moves this, version.txt and odoo_nix_tools/__init__.py together.
-version = "3.3.0"
+version = "3.7.0"
 description = "odoo-nix's standards tools: managed files, profiles, gates and release steps for Odoo repositories"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
-    # The engine. Its sha equals flake.lock's devops-nix rev and every
-    # Avunu/devops-nix/...@sha in .github/** (checks.standards-core-pins).
-    "standards-core @ git+https://github.com/Avunu/devops-nix@48526492da9f629e286a1119100734cfe40c4fed#subdirectory=standards",
+    # The engine. Its sha equals flake.lock's nix-devops rev and every
+    # Avunu/nix-devops/...@sha in .github/** (checks.standards-core-pins).
+    "standards-core @ git+https://github.com/Avunu/nix-devops@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91#subdirectory=standards",
 ]
 
 [project.scripts]

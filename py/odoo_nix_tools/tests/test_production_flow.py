@@ -178,6 +178,21 @@ class PrCheck(TempRepos):
         self.assertEqual(len(found), 2)
         self.assertIn("version.txt: release-please writes it", found[0])
 
+    def test_the_pull_request_that_adopts_the_branching_adds_them(self) -> None:
+        git(self.root, "checkout", "-q", "main")
+        git(self.root, "rm", "-q", "version.txt")
+        git(self.root, "commit", "-qm", "chore: releases by hand")
+        git(self.root, "checkout", "-q", "-B", "topic")
+        (self.root / "version.txt").write_text("0.0.0\n")
+        (self.root / ".release-please-manifest.json").write_text('{".": "0.0.0"}\n')
+        found = self.check("topic", ["version.txt", ".release-please-manifest.json"])
+        self.assertEqual(found, [])
+
+    def test_release_please_files_need_the_base_branch(self) -> None:
+        found = self.check("topic", ["version.txt"], base="gone")
+        self.assertEqual(len(found), 1)
+        self.assertIn("'gone' is not fetched", found[0])
+
     def test_a_new_script_in_a_version_folder_is_refused(self) -> None:
         for rel in ("custom/ab_core/migrations/18.0.0.2.0/post.py",):
             path = self.root / rel

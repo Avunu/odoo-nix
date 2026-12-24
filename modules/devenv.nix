@@ -36,7 +36,7 @@ let
 
   # The dev shell's `settings` before 2.0.0 was a typed camelCase tree
   # (settings.dbName, settings.logging.level, ...); it is odoo.conf by section
-  # now (NixOS RFC 42, devops-nix docs/conventions.md, Framework config
+  # now (NixOS RFC 42, nix-devops docs/conventions.md, Framework config
   # blocks). A top-level key of the old tree is refused with where it went:
   # left alone, `settings.logging = { ... }` would quietly become a
   # [logging] section Odoo never reads.
@@ -67,7 +67,7 @@ in
           "The mail guard is devguard.mail.enable, and the catcher's host and ports are mailpit.{host,port,httpPort}."
         )
         (removed [ "odoo-nix" "devguard" "crons" ]
-          "The job denylist is devguard.jobs.{enable,extraBlocked} (devops-nix docs/conventions.md, Job denylist)."
+          "The job denylist is devguard.jobs.{enable,extraBlocked} (nix-devops docs/conventions.md, Job denylist)."
         )
         (removed [ "odoo-nix" "dev" ] "dev.autoReload is watch.python.")
         (removed [ "odoo-nix" "projectName" ] "The project's identity is `name`.")
@@ -110,7 +110,7 @@ in
           type = types.nullOr types.package;
           default = null;
           internal = true;
-          description = "The program `odoo ui` runs (devops-nix's lib.tui.script), for the checks.";
+          description = "The program `odoo ui` runs (nix-devops's lib.tui.script), for the checks.";
         };
 
         standardsShell = mkOption {
@@ -323,7 +323,7 @@ in
             pkg-config are added to the build — the declarative way to satisfy a
             C-extension dependency (e.g. python-snappy) without writing a Nix
             override. psycopg2, python-ldap, lxml, pycups, python-magic, pyvips
-            and cairocffi need no entry: devops-nix's lib.python.overrides
+            and cairocffi need no entry: nix-devops's lib.python.overrides
             fixes them.
           '';
           example = lib.literalExpression "{ python-snappy = [ pkgs.snappy ]; }";
@@ -430,7 +430,7 @@ in
               such write into a new extent — compressed first, on the
               compressed mounts btrfs desktops usually have — and every fsync
               into a filesystem transaction that other programs' saves wait
-              behind. See devops-nix's lib.dbNocow (strategy "parent").
+              behind. See nix-devops's lib.dbNocow (strategy "parent").
 
               The attribute only reaches files created after it is set, so
               shell entry arranges it for a datadir that does not exist yet.
@@ -566,12 +566,12 @@ in
 
         # One offset for every TCP port the shell binds, so several projects
         # (and linked worktrees of one, with worktreeSalt) run at once:
-        # devops-nix's lib.ports (docs/conventions.md, Ports). The offset is
+        # nix-devops's lib.ports (docs/conventions.md, Ports). The offset is
         # a hash of the project's name; ODOO_NIX_PORT_OFFSET picks one by hand
         # for a shell, over `ports.offset`. The bases are clear of
         # frappe-nix's (8000, 3306, 9000, 19000-21000 + offset), so a bench and
         # a project never meet.
-        ports = inputs.devops-nix.lib.ports.options {
+        ports = inputs.nix-devops.lib.ports.options {
           cfg = config.odoo-nix.ports;
           inherit (config.odoo-nix) name;
           label = "odoo-nix";
@@ -660,7 +660,7 @@ in
             };
           };
 
-          # The job denylist (devops-nix docs/conventions.md, Job denylist):
+          # The job denylist (nix-devops docs/conventions.md, Job denylist):
           # Odoo's crons. Formerly devguard.crons.*.
           jobs = {
             enable = mkOption {
@@ -763,6 +763,55 @@ in
             (or to drop the closure on projects that run no tours).
           '';
         };
+
+        # The browser tests (docs/development/browser-tests.md): a Playwright
+        # suite in one of the project's JavaScript targets, packaged as
+        # packages.e2e (nix-devops's lib.playwright.mkSuite) for the e2e gate
+        # and for services.odoo-nix.e2e. The defaults are the project's
+        # pyproject.toml, `[tool.odoo-nix] tests.e2e-*`, which the gate reads
+        # too, so the two agree.
+        e2e =
+          let
+            pyproject = config.odoo-nix.workspaceRoot + "/pyproject.toml";
+            tests =
+              if builtins.pathExists pyproject then
+                ((builtins.fromTOML (builtins.readFile pyproject)).tool.odoo-nix.tests or { })
+              else
+                { };
+          in
+          {
+            suite = mkOption {
+              type = types.nullOr types.str;
+              default = tests.e2e-suite or null;
+              defaultText = lib.literalMD "`tests.e2e-suite` in pyproject.toml's `[tool.odoo-nix]`";
+              example = "custom/acme_app";
+              description = ''
+                The directory of the suite, relative to the workspace root:
+                the one with its Playwright config and package.json (a
+                JavaScript target, whose node_modules the suite runs with).
+                Null: no browser tests, and no packages.e2e.
+              '';
+            };
+            config = mkOption {
+              type = types.str;
+              default = tests.e2e-config or "playwright.config.ts";
+              description = "The suite's Playwright config, in its directory.";
+            };
+            include = mkOption {
+              type = types.listOf types.str;
+              default = tests.e2e-include or [ ];
+              example = [ "custom/acme_demo/seed.py" ];
+              description = "Other files or directories of the workspace the suite reads, relative to the root: copied to the same place, so a relative path from the suite still finds them.";
+            };
+            exclude = mkOption {
+              type = types.listOf types.str;
+              default = [
+                "dist"
+                "static"
+              ];
+              description = "Names never copied with the suite, as well as what an install, a run and a report leave: the app's build, which the tests reach through Odoo.";
+            };
+          };
 
         ide = {
           enable = mkOption {
@@ -1010,15 +1059,15 @@ in
         # odoo.conf's INI dialect, shared with the NixOS module.
         odooIni = import ../lib/odoo-ini.nix { inherit pkgs lib; };
 
-        # devops-nix's Python pieces: the BLAS thread caps, rich for
+        # nix-devops's Python pieces: the BLAS thread caps, rich for
         # the banner, and (in lib/python.nix) the package fixes and the
         # stale-lock audit.
-        pythonLib = inputs.devops-nix.lib.python;
+        pythonLib = inputs.nix-devops.lib.python;
         inherit (pythonLib) threadCaps;
 
-        # The PDF renderer: devops-nix's pdfkiln, which provides the
+        # The PDF renderer: nix-devops's pdfkiln, which provides the
         # wkhtmltopdf command. It renders with Chromium (nixpkgs' chromium here).
-        pdfkiln = inputs.devops-nix.packages.${pkgs.stdenv.hostPlatform.system}.pdfkiln;
+        pdfkiln = inputs.nix-devops.packages.${pkgs.stdenv.hostPlatform.system}.pdfkiln;
 
         # The guard rails, with this project's settings baked in. Only the dev and
         # test environments get it (lib/python.nix), never the production one.
@@ -1027,7 +1076,7 @@ in
         dg = cfg.devguard;
         devguardPkg = import ../lib/devguard.nix {
           inherit pkgs;
-          base = inputs.devops-nix.lib;
+          base = inputs.nix-devops.lib;
           settings = {
             enabled = dg.enable;
             guards = {
@@ -1057,12 +1106,12 @@ in
         # has not opted in is byte for byte one without them.
         standardsPackages = import ../lib/standards/packages.nix {
           inherit pkgs;
-          base = inputs.devops-nix.lib;
-          coreRev = inputs.devops-nix.rev or null;
+          base = inputs.nix-devops.lib;
+          coreRev = inputs.nix-devops.rev or null;
         };
         standardsTools = import ../lib/standards/tools.nix {
           inherit pkgs lib;
-          base = inputs.devops-nix.lib;
+          base = inputs.nix-devops.lib;
           inherit (inputs) uv2nix pyproject-nix pyproject-build-systems;
           inherit (cfg) workspaceRoot nodejs;
           odooPython = cfg.python;
@@ -1139,17 +1188,17 @@ in
           projectName = cfg.name;
           devguard = if dg.enable then devguardPkg else null;
           # In every environment, the production one included: inert unless
-          # stderr is the journal (devops-nix docs/conventions.md, Journald
+          # stderr is the journal (nix-devops docs/conventions.md, Journald
           # enablement).
           journald = import ../lib/journald.nix {
             inherit pkgs;
-            base = inputs.devops-nix.lib;
+            base = inputs.nix-devops.lib;
           };
           # The dev and test environments only: the autoreload watcher's filter,
           # inert with neither ODOO_NIX_WATCH_EXCLUDE variable set (lib/devwatch.nix).
           devwatch = import ../lib/devwatch.nix {
             inherit pkgs;
-            base = inputs.devops-nix.lib;
+            base = inputs.nix-devops.lib;
           };
           inherit pythonLib;
           inherit (inputs) pyproject-nix pyproject-build-systems uv2nix;
@@ -1158,12 +1207,54 @@ in
           nodeBuilds = nodeLib.builds;
         };
 
-        # The addons' JavaScript (lib/node.nix, devops-nix's lib.node):
+        e2eSuite = inputs.nix-devops.lib.playwright.mkSuite {
+          inherit pkgs;
+          label = "odoo-nix";
+          inherit (cfg) name nodejs;
+          workspace = cfg.workspaceRoot;
+          root = cfg.e2e.suite;
+          inherit (cfg.e2e) config include exclude;
+          nodeModules = nodeLib.modulesFor cfg.e2e.suite;
+        };
+
+        e2eServerConf = odooIni.generate "odoo-e2e.conf" (
+          removeAttrs cfg.settings [ "_module" ]
+          // {
+            options =
+              removeAttrs cfg.settings.options [
+                "db_host"
+                "db_port"
+                "db_user"
+                "db_password"
+                "db_name"
+                "data_dir"
+                "http_port"
+                "gevent_port"
+                "admin_passwd"
+                "logfile"
+              ]
+              // {
+                # As services.odoo-nix sets it (modules/nixos.nix).
+                addons_path = odooCliProd.passthru.addonsPath "${odooCliProd}";
+                workers = 0;
+                http_interface = "127.0.0.1";
+                list_db = false;
+              };
+          }
+        );
+
+        e2eServer = pkgs.writeShellApplication {
+          name = "odoo-e2e-server";
+          text = ''exec ${odooCliProd}/bin/odoo -c ${e2eServerConf} "$@"'';
+          passthru.conf = e2eServerConf;
+        };
+
+        # The addons' JavaScript (lib/node.nix, nix-devops's lib.node):
         # each addon with a package.json, built by Nix when it has a build
         # script, installed by the shell, watched under `devenv up`.
         nodeLib = import ../lib/node.nix {
           inherit pkgs lib;
-          base = inputs.devops-nix.lib;
+          base = inputs.nix-devops.lib;
           inherit (cfg) workspaceRoot layout nodejs;
           inherit (inputs) pnpm2nix;
           excludes = cfg.nodeExcludes ++ standards.nodeExcludes;
@@ -1185,10 +1276,10 @@ in
         odooConfFile = odooIni.generate "odoo.conf" (removeAttrs cfg.settings [ "_module" ]);
 
         # Secrets + remote restore (see modules/secrets.nix): the
-        # devops-nix toolkit (docs/library.md, Secrets and backups),
+        # nix-devops toolkit (docs/library.md, Secrets and backups),
         # with odoo-nix's names.
         secretsCfg = topLevel.config.odoo-nix.secrets;
-        secretsTools = inputs.devops-nix.lib.secrets.tools {
+        secretsTools = inputs.nix-devops.lib.secrets.tools {
           inherit pkgs;
           cfg = secretsCfg;
           label = "odoo-nix";
@@ -1210,7 +1301,7 @@ in
         # {list,folders,fetch}`), with odoo-nix's layout: what
         # `setup-backup-access` tests the credentials with before encrypting
         # them. The `odoo` CLI imports the same module in-process (lib/cli.nix).
-        backupFetch = inputs.devops-nix.lib.backups.fetch {
+        backupFetch = inputs.nix-devops.lib.backups.fetch {
           inherit pkgs;
           label = "odoo-nix";
           envPrefix = "ODOO";
@@ -1220,7 +1311,7 @@ in
         # Run a command with the backup-access secret in its environment. The
         # `odoo` CLI re-executes itself through this when the credentials are
         # absent: decryption happens per command, never at shell entry (see
-        # loadSecrets in devops-nix's lib.secrets.tools for why).
+        # loadSecrets in nix-devops's lib.secrets.tools for why).
         # On a hardened service (the NixOS GitHub runner) Chromium's zygote can't fork, so no
         # page ever starts and Odoo times out on its first devtools call that needs one.
         # Odoo's headless runs pass --no-sandbox, where the zygote isn't needed. Chromium
@@ -1252,7 +1343,7 @@ in
           sourcesBin = lib.getExe sources;
           buildDeps = import ../lib/build-deps.nix {
             inherit pkgs;
-            base = inputs.devops-nix.lib;
+            base = inputs.nix-devops.lib;
           };
           python = cfg.python.interpreter;
           inherit (cfg) odooSeries layout coreSource;
@@ -1271,7 +1362,7 @@ in
         # lock too stale for the shell to evaluate (lib/relock.nix).
         relockApp = import ../lib/relock.nix {
           inherit pkgs;
-          base = inputs.devops-nix.lib;
+          base = inputs.nix-devops.lib;
           inherit (cfg) python;
           inherit (cliScripts) workspaceConfig;
         };
@@ -1329,7 +1420,7 @@ in
           rawOdooBin = devRawOdooBin;
           targetPythonEnv = pythonEnvs.devPythonEnv;
           inherit rcloneBin;
-          base = inputs.devops-nix.lib;
+          base = inputs.nix-devops.lib;
           withSecrets = if restoreEnabled then withBackupAccess else null;
           tui = tuiRun;
         };
@@ -1342,25 +1433,25 @@ in
           mirrorTree = builtOdoo;
           targetPythonEnv = pythonEnvs.odooPythonEnv;
           cliScripts = null;
-          base = inputs.devops-nix.lib;
+          base = inputs.nix-devops.lib;
         };
 
-        # devops-nix's shell pieces (docs/library.md, Development
+        # nix-devops's shell pieces (docs/library.md, Development
         # shell), configured in
         # lib/shell-tools.nix: odoo-nix-sources (submodule checkout on entry),
         # odoo-nix-db-nocow (the postgres.noCow option) and odoo-nix-banner,
         # on the project's interpreter so the shell carries no second one.
         shellTools = import ../lib/shell-tools.nix {
           inherit pkgs;
-          base = inputs.devops-nix.lib;
+          base = inputs.nix-devops.lib;
           inherit (cfg) python;
         };
         inherit (shellTools) sources dbNocow;
 
-        # CI mode (devops-nix docs/conventions.md, CI mode): ODOO_NIX_CI set to anything but
+        # CI mode (nix-devops docs/conventions.md, CI mode): ODOO_NIX_CI set to anything but
         # "", 0 or false skips the interactive steps, turns process-compose's
         # TUI off and prints a one-line banner.
-        ciMode = inputs.devops-nix.lib.ciMode {
+        ciMode = inputs.nix-devops.lib.ciMode {
           label = "odoo-nix";
           envPrefix = "ODOO";
         };
@@ -1455,14 +1546,14 @@ in
         };
 
         # The menu (`odoo ui`, and a bare `odoo` at a terminal):
-        # devops-nix's lib.tui, with lib/odoo_nix_cli/tui.py as its
+        # nix-devops's lib.tui, with lib/odoo_nix_cli/tui.py as its
         # store. It runs on its own interpreter (textual, on the project's
         # Python), isolated from the dev environment, and changes nothing
         # itself: every action is an `odoo …` command line it shows first.
-        tuiBase = inputs.devops-nix.lib.tui;
+        tuiBase = inputs.nix-devops.lib.tui;
         cliPackage = import ../lib/cli-package.nix {
           inherit pkgs;
-          base = inputs.devops-nix.lib;
+          base = inputs.nix-devops.lib;
         };
 
         tuiCommand = tuiBase.command {
@@ -1483,7 +1574,7 @@ in
         cliCatalog = tuiBase.commands {
           inherit pkgs;
           name = "odoo-nix-commands";
-          python = inputs.devops-nix.lib.python.rich {
+          python = inputs.nix-devops.lib.python.rich {
             inherit (cfg) python;
             extraPackages = ps: [ ps.click ];
           };
@@ -1921,6 +2012,12 @@ in
           # the real odoo-bin (`passthru.builtOdoo`'s bin/odoo, which the
           # wrapper execs via $ODOO_NIX_RAW_ODOO).
           packages.builtOdoo = builtOdoo;
+          # The browser tests (odoo-nix.e2e): the suite as a command, and the
+          # deployable Odoo with an odoo.conf of its own for the e2e gate:
+          # `settings` with the package's addons and no database, port or data
+          # directory, which the gate passes on the command line.
+          packages.e2e = lib.mkIf (cfg.e2e.suite != null) e2eSuite;
+          packages.e2eServer = lib.mkIf (cfg.e2e.suite != null) e2eServer;
           packages.odooCli = odooCliDev;
           packages.default = odooCliProd;
           packages.odoo-ls = cfg.ide.languageServer.package;
@@ -1942,7 +2039,7 @@ in
               dotenv.enable = lib.mkDefault (!config.devenv.flakesIntegration);
 
               # devenv's "Name of the project": the shell and the product agree
-              # (devops-nix docs/conventions.md, Identity options).
+              # (nix-devops docs/conventions.md, Identity options).
               name = lib.mkDefault cfg.name;
 
               packages =
@@ -2121,13 +2218,14 @@ in
                   exec = ''cd "$DEVENV_ROOT" && exec ${lib.getExe nodeLib.command} watch'';
                 };
 
+                # nix-devops's lib.mailpit, on the ports the shell exports.
                 mailpit = lib.mkIf cfg.mailpit.enable {
-                  exec = ''
-                    exec ${pkgs.mailpit}/bin/mailpit \
-                      --smtp "$MAILPIT_SMTP_HOST:$MAILPIT_SMTP_PORT" \
-                      --listen "127.0.0.1:$MAILPIT_HTTP_PORT" \
-                      --database "$DEVENV_STATE/mailpit.db"
-                  '';
+                  exec = inputs.nix-devops.lib.mailpit.command {
+                    inherit pkgs;
+                    database = "$DEVENV_STATE/mailpit.db";
+                    smtp = "$MAILPIT_SMTP_HOST:$MAILPIT_SMTP_PORT";
+                    ui = "127.0.0.1:$MAILPIT_HTTP_PORT";
+                  };
                 };
               };
 
@@ -2148,7 +2246,7 @@ in
                 ${ciMode.exports}
                 ${lib.optionalString (cfg.postgres.noCow && pkgs.stdenv.hostPlatform.isLinux) ''
                   # Before `devenv up` runs initdb: the btrfs NOCOW attribute only
-                  # reaches files created after it is set (devops-nix's
+                  # reaches files created after it is set (nix-devops's
                   # lib.dbNocow, strategy "parent").
                   ${lib.getExe dbNocow} prepare "''${PGDATA:-$DEVENV_STATE/postgres}" || true
                 ''}
@@ -2204,7 +2302,7 @@ in
                 # silently reset it back on every shell entry. Nor is one that
                 # was set up and has since been removed or deinitialized brought
                 # back: submodules should only ever move via an explicit `odoo
-                # project update`. devops-nix's lib.sources; skipped in CI
+                # project update`. nix-devops's lib.sources; skipped in CI
                 # mode, where the job checks out what it needs.
                 ${ciMode.unlessCi ''
                   ${lib.getExe sources} enter --treeless ${lib.escapeShellArg cfg.layout.coreSrc} "$DEVENV_ROOT" || true
@@ -2262,7 +2360,7 @@ in
                 ${ciMode.banner {
                   inherit (cfg) name;
                   details = "Odoo ${cfg.odooSeries}, http ${toString cfg.ports.http}";
-                  interactive = inputs.devops-nix.lib.banner.script {
+                  interactive = inputs.nix-devops.lib.banner.script {
                     inherit pkgs;
                     inherit (shellTools) banner;
                     spec = bannerSpec;

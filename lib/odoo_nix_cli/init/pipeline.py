@@ -52,7 +52,7 @@ def present(path: str) -> bool:
 
 def add_submodule(st: Run, url: str, path: str, *, treeless: bool = False) -> int:
     """A partial clone of the series' branch, as shell entry makes them
-    (odoo-nix-sources, devops-nix's lib.sources): every commit and
+    (odoo-nix-sources, nix-devops's lib.sources): every commit and
     folder, the files of the checkout; OCB with its commits alone, its folder
     history being enormous. Then registered as a submodule. The clone's status:
     3 for a remote with no such branch, which the tool has already said."""
@@ -76,9 +76,10 @@ def add_sources(st: Run) -> None:
             ui.die(f"could not clone OCB ({OCB_URL}, branch {st.branch}) into {CORE}/")
     missing = [r for r in st.repos if not present(f"{MODULES}/{r}")]
     if missing:
+        catalog = oca.load_catalog(st.config.oca_dataset)
         ui.out(f"Adding OCA module-repo submodules under {MODULES}/…")
         for repo in missing:
-            url = oca.repo_url(repo)
+            url = oca.repo_url(repo, catalog)
             rc = add_submodule(st, url, f"{MODULES}/{repo}")
             if rc == NO_BRANCH:
                 st.warn(

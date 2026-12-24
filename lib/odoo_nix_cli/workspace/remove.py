@@ -1,4 +1,4 @@
-"""`odoo module remove`: the inverse of `odoo module add` (devops-nix
+"""`odoo module remove`: the inverse of `odoo module add` (nix-devops
 docs/conventions.md, Source management; frappe-nix's `bench remove-app`).
 
 add records modules in modules.txt and clones the repositories they need; this

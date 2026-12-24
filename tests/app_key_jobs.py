@@ -11,18 +11,21 @@ runs its CLI, for the key jobs' patch checks.
   AVUNU_CI_PRIVATE_KEY) runs on ubuntu-latest, written so; the set of them is pinned here,
   and none of them runs the repository's code (no nix, npm, yarn, node, git submodule).
 - The jobs that run the repository's code and fetch private submodules (odoo-test's test,
-  odoo-deps' project-update-plan) take SUBMODULE_PRIVATE_KEY only. Whenever it is passed,
+  odoo-e2e's e2e, odoo-deps' project-update-plan) take SUBMODULE_PRIVATE_KEY only. Whenever it is passed,
   they first mint a metadata:read token of its installation on the owner and refuse an App
   that can do more (and a key with no client ID), before any of that code runs and
   whether or not a submodule needs a token; then a contents:read token for the owner's
   submodule repositories GITHUB_TOKEN cannot read (none: no token) fetches them.
-  odoo-test.yml declares no APP_PRIVATE_KEY, and the ci.yml template passes it none.
+  odoo-test.yml and odoo-e2e.yml declare no APP_PRIVATE_KEY, and the ci.yml template
+  passes them none.
+  odoo-cache's push fetches them the same way, and is the one reusable job with an OIDC
+  token (`id-token: write`), on the integration branch's push and schedule only.
   project-update, which runs none of it, mints the same read token to read the private
   submodules' branch tips.
 - A job that calls a reusable workflow passes APP_PRIVATE_KEY, AVUNU_CI_PRIVATE_KEY or
   `secrets: inherit` only if it is allowlisted here.
 - In the key jobs, odoo-nix-tools comes from standards-install's `hardened` mode
-  (Avunu/odoo-nix only, py/odoo_nix_tools, standards-core from Avunu/devops-nix),
+  (Avunu/odoo-nix only, py/odoo_nix_tools, standards-core from Avunu/nix-devops),
   before the token is minted; no `uv tool`, `uvx` or pip install of their own, no setup-uv
   with a cache, and no cache action at all.
 - relock-plan runs on ubuntu-latest. relock-push builds on the event's head SHA, recomputes
@@ -40,12 +43,16 @@ runs its CLI, for the key jobs' patch checks.
   workflows and lock content among the refused), the automerge relock-state step on its
   cases, and the jq `moved` program against standards_core's input_node.
 - package (the addon's build) runs on ubuntu-latest with no cache; repackage runs on
-  ubuntu-latest; upload checks the dispatch's repackage tag before it mints the token.
+  ubuntu-latest; upload checks the dispatch's repackage tag before it mints the token;
+  release-branch checks migrations/next before it does.
 - odoo-release-production.yml: release-please (no checkout), versions and production hold
   the key on ubuntu-latest; versions and production install odoo-nix-tools hardened
   before the token. overlay, which runs the front end's build, holds no key. production
   refuses a tag that is not on the integration branch before it mints the token, and
   versions commits only the paths the tool edited.
+- odoo-port.yml: port and status hold the key on ubuntu-latest and run none of the
+  repository's code; port cherry-picks a merged pull request of this repository, never a
+  fork's on its own, and status checks out the default branch, never the port.
 - Dependabot holds the github-actions and uv (py/odoo_nix_tools) bumps for review.
 """
 
@@ -71,23 +78,33 @@ SUB_KEY = "secrets.SUBMODULE_PRIVATE_KEY"
 CACHES = ("actions/cache", "magic-nix-cache-action", "cache-nix-action")
 HARDENED = {
     "odoo-release.yml": {"release"},
-    "odoo-release-please.yml": {"release-please", "sync", "upload"},
+    "odoo-release-please.yml": {"release-please", "sync", "upload", "release-branch"},
     "odoo-release-production.yml": {"release-please", "versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
+    "odoo-port.yml": {"port", "status"},
 }
 # The jobs that install odoo-nix-tools (upload runs gh alone).
 INSTALLERS = {
     "odoo-release.yml": {"release"},
-    "odoo-release-please.yml": {"release-please", "sync"},
+    "odoo-release-please.yml": {"release-please", "sync", "release-branch"},
     "odoo-release-production.yml": {"versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
+    "odoo-port.yml": {"port", "status"},
 }
 # Run the repository's code; fetch private submodules with the read-only App only.
-SUBMODULE = {("odoo-test.yml", "test"), ("odoo-deps.yml", "project-update-plan")}
+SUBMODULE = {
+    ("odoo-test.yml", "test"),
+    ("odoo-e2e.yml", "e2e"),
+    ("odoo-deps.yml", "project-update-plan"),
+    ("odoo-cache.yml", "push"),
+}
+# Of those, the ones that also take an OIDC token: odoo-cache's push, which runs on the
+# integration branch's push and schedule only and pushes to the niks3 cache with it.
+OIDC = {("odoo-cache.yml", "push")}
 # Hold the CI App's key, run none of the repository's code, and read the private
 # submodules' branch tips with the read-only App.
 SUBMODULE_TIPS = {("odoo-deps.yml", "project-update")}
-# Callers of a reusable workflow that may pass the CI App's key: devops-nix's
+# Callers of a reusable workflow that may pass the CI App's key: nix-devops's
 # Dependabot workflows, whose jobs that hold it run on hosted runners and run no PR code.
 PASS_KEY = {
     ("dependabot-auto-merge.yml", "auto-merge"),
@@ -248,18 +265,49 @@ for wf, name in SUBMODULE:
                 capture_output=True,
             ).returncode
         assert (code == 0) == ok, (wf, enabled, client, code)
-    # No main key, no write permission for GITHUB_TOKEN.
-    assert set(job["permissions"]) == {"contents"}, job["permissions"]
+    # No main key, no write permission for GITHUB_TOKEN; an OIDC token only for the cache
+    # push, never on a pull request.
+    oidc = (wf, name) in OIDC
+    assert set(job["permissions"]) == {"contents"} | (
+        {"id-token"} if oidc else set()
+    ), (
+        wf,
+        job["permissions"],
+    )
     assert job["permissions"]["contents"] == "read", job["permissions"]
+    if oidc:
+        assert job["permissions"]["id-token"] == "write", job["permissions"]
+        assert (
+            "github.event_name == 'push' || github.event_name == 'schedule'"
+            in job["if"]
+        ), (wf, job["if"])
+        assert "inputs.integration-branch" in job["if"], (wf, job["if"])
+
+# Only the cache pushes ask for an OIDC token (odoo-cache's, and odoo-nix's own populate,
+# on main's push and schedule): the test job runs the pull request's code.
+for path in sorted(WORKFLOWS.glob("*.yml")):
+    for name, job in yaml.safe_load(path.read_text())["jobs"].items():
+        if "uses" in job:
+            continue
+        if (job.get("permissions") or {}).get("id-token"):
+            assert (path.name, name) in OIDC | {("cache-populate.yml", "populate")}, (
+                path.name,
+                name,
+                "asks for an OIDC token",
+            )
 
 test_wf = load("odoo-test.yml")
 call = test_wf[True]["workflow_call"]
-assert set(call["secrets"]) == {"SUBMODULE_PRIVATE_KEY"}, call["secrets"]
+assert set(call["secrets"]) == {"SUBMODULE_PRIVATE_KEY", "NIX_CACHE_URL"}, call[
+    "secrets"
+]
 assert "client-id" not in call["inputs"], call["inputs"]
 ci_template = (TEMPLATES / "ci.yml.j2").read_text()
 assert "app_secrets" not in ci_template and "app_with" not in ci_template, "ci.yml.j2"
 assert "APP_PRIVATE_KEY" not in ci_template, "ci.yml.j2"
-assert "secret_block(main=false, submodule=true)" in ci_template, "ci.yml.j2"
+assert "secret_block(main=false, submodule=true, cache=true)" in ci_template, (
+    "ci.yml.j2"
+)
 uses_template = (TEMPLATES / "_uses.j2").read_text()
 assert "SUBMODULE_PRIVATE_KEY:" in uses_template, "_uses.j2"
 
@@ -271,7 +319,7 @@ for wf, names in HARDENED.items():
         installs = [
             i
             for i, s in enumerate(steps)
-            if uses(s) == "Avunu/devops-nix/.github/actions/standards-install"
+            if uses(s) == "Avunu/nix-devops/.github/actions/standards-install"
         ]
         assert len(installs) == (name in INSTALLERS[wf]), (wf, name, installs)
         for i in installs:
@@ -279,7 +327,7 @@ for wf, names in HARDENED.items():
             assert w.get("hardened") == "true", (wf, name, w)
             assert w.get("source") == "Avunu/odoo-nix", (wf, name, w)
             assert w.get("project") == "py/odoo_nix_tools", (wf, name, w)
-            assert w.get("git-sources") == "Avunu/devops-nix", (wf, name, w)
+            assert w.get("git-sources") == "Avunu/nix-devops", (wf, name, w)
             assert re.fullmatch(
                 r"[0-9a-f]{40}", steps[i]["uses"].split("@")[1].split()[0]
             ), steps[i]
@@ -303,6 +351,22 @@ for wf, names in HARDENED.items():
                 ), (wf, name, line)
 
 # 3. relock-plan, relock-push and automerge.
+# Ports: a fork's merged pull request starts no job that holds the key, and what a port's
+# checks finishing starts reads the default branch.
+port_wf = load("odoo-port.yml")["jobs"]
+assert (
+    "github.event.pull_request.head.repo.full_name == github.repository"
+    in port_wf["port"]["if"]
+), port_wf["port"]["if"]
+refs = [
+    s["with"]["ref"]
+    for s in port_wf["status"]["steps"]
+    if "actions/checkout" in uses(s)
+]
+assert refs == ["${{ github.event.repository.default_branch }}"], refs
+port_template = (TEMPLATES / "port.yml.j2").read_text()
+assert "\n  pull_request_target" not in port_template, "port.yml.j2"
+
 deps = load("odoo-deps.yml")
 plan, push, auto = (
     deps["jobs"][n] for n in ("relock-plan", "relock-push", "automerge")
@@ -323,7 +387,7 @@ check = index(
 download = index(steps, lambda s: uses(s) == "actions/download-artifact")
 install = index(
     steps,
-    lambda s: uses(s) == "Avunu/devops-nix/.github/actions/standards-install",
+    lambda s: uses(s) == "Avunu/nix-devops/.github/actions/standards-install",
 )
 verify = index(steps, lambda s: "odoo-nix verify-patch relock" in s.get("run", ""))
 assert (
@@ -342,7 +406,7 @@ assert [uses(s) for s in steps if uses(s)] == [
     "actions/checkout",
     "actions/download-artifact",
     "actions/checkout",
-    "Avunu/devops-nix/.github/actions/standards-install",
+    "Avunu/nix-devops/.github/actions/standards-install",
     "actions/create-github-app-token",
 ], [uses(s) for s in steps]
 pushes = [s["run"] for s in steps if "git push" in s.get("run", "")]
@@ -516,7 +580,7 @@ assert ps[0]["with"] == {
 }, ps[0]
 same = index(ps, lambda s: s.get("name") == "The plan ran on this commit")
 pinstall = index(
-    ps, lambda s: uses(s) == "Avunu/devops-nix/.github/actions/standards-install"
+    ps, lambda s: uses(s) == "Avunu/nix-devops/.github/actions/standards-install"
 )
 pdownload = index(ps, lambda s: uses(s) == "actions/download-artifact")
 pcheck = index(
@@ -969,6 +1033,75 @@ assert up[only]["env"] == {
 }, up[only]
 assert '[ "$TAG" != "$REPACKAGE" ]' in up[only]["run"], up[only]
 assert only < token_at(up), "the tag check before the token"
+# release-branch: the migrations check runs before the token, and the move takes the
+# release's tag. sync commits only the paths the tool edits.
+rb = rp["release-branch"]["steps"]
+pending = index(rb, lambda s: "odoo-nix release check" in s.get("run", ""))
+move = index(rb, lambda s: "standards-release-ff" in uses(s))
+assert pending < token_at(rb) < move, "the migrations check before the token"
+for i in (pending, token_at(rb), move):
+    assert rb[i]["if"] == "steps.release.outputs.move == 'true'", rb[i]
+assert rb[move]["with"]["tag"] == "${{ steps.release.outputs.tag }}", rb[move]
+# Its first step, on a repository with releases: the release's commit, not the series
+# head; the newer of two; and no move where the branch has it already.
+pick = next(s["run"] for s in rb if s.get("id") == "release")
+with tempfile.TemporaryDirectory() as tmp:
+    origin = Path(tmp, "origin")
+    origin.mkdir()
+
+    def og(*args: str) -> str:
+        who = ("-c", "user.name=T", "-c", "user.email=t@example.invalid")
+        return subprocess.run(
+            ["git", *who, *args], cwd=origin, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    def commit(*tags: str) -> str:
+        og("commit", "-q", "--allow-empty", "-m", "chore: x")
+        for tag in tags:
+            og("tag", tag)
+        return og("rev-parse", "HEAD")
+
+    og("init", "-q", "-b", "18.0")
+    commit("a-18.0.1.0.0")
+    og("branch", "18.0-release")
+    first = commit("a-18.0.1.1.0", "b-18.0.2.0.0")
+    second = commit("b-18.0.2.1.0")
+    commit()
+    for n, (released, want) in enumerate(
+        (
+            (["a-18.0.1.0.0"], {"tag": "a-18.0.1.0.0", "move": "false"}),
+            (
+                ["a-18.0.1.1.0", "b-18.0.2.0.0"],
+                {
+                    "sha": first,
+                    "tag": "a-18.0.1.1.0",
+                    "tags": "a-18.0.1.1.0 b-18.0.2.0.0",
+                    "move": "true",
+                },
+            ),
+            (
+                ["a-18.0.1.1.0", "b-18.0.2.1.0"],
+                {"sha": second, "tags": "b-18.0.2.1.0", "move": "true"},
+            ),
+        )
+    ):
+        clone, out = Path(tmp, f"clone{n}"), Path(tmp, f"out{n}")
+        og("clone", "-q", str(origin), str(clone))
+        subprocess.run(
+            ["bash", "-c", pick],
+            cwd=clone,
+            check=True,
+            env={
+                **os.environ,
+                "RELEASED": json.dumps([{"path": "x", "tag": t} for t in released]),
+                "RELEASE_BRANCH": "18.0-release",
+                "GITHUB_OUTPUT": str(out),
+            },
+        )
+        got = dict(line.split("=", 1) for line in out.read_text().splitlines())
+        assert want.items() <= got.items(), (released, got)
+sync_run = next(s["run"] for s in rp["sync"]["steps"] if "git add" in s.get("run", ""))
+assert "git add -A --" in sync_run and "commit -am" not in sync_run, sync_run
 
 # 6b. The production flow: production is written only from a tag on the integration
 # branch (a dispatch's included), checked before the token; the versions commit adds the

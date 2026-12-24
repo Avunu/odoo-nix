@@ -24,6 +24,7 @@
         "dependabot",
         "ci",
         "repo-policy",
+        "ports",
         "readme",
         "icons"
       ]
@@ -220,6 +221,28 @@
             "type": "boolean",
             "default": true,
             "description": "Fail the test gate on unexpected warnings and errors in Odoo's log."
+          },
+          "e2e-suite": {
+            "type": "string",
+            "default": "",
+            "description": "The browser tests' directory, relative to the root: a JavaScript target with a Playwright config. Set, it turns the e2e gate on (`ci / e2e`), which runs the suite against the deployable build (packages.e2e, packages.e2eServer). \"\" means no browser tests."
+          },
+          "e2e-modules": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "description": "The modules the e2e gate installs as well as modules.txt's (or the installable addons): the demo data and sign-ins the tests use."
+          },
+          "e2e-include": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "description": "Other paths the suite reads, relative to the root, packaged with it at the same place."
+          },
+          "e2e-dev-mode": {
+            "type": "string",
+            "default": "",
+            "description": "The e2e gate's server runs with --dev=<this> when set: what a project's code reads to relax a sign-in step only a person can pass."
           }
         }
       },
@@ -355,6 +378,11 @@
               "pattern": "^[A-Za-z0-9_]+$"
             },
             "description": "Under branching = \"production\": the addons the production branch does not carry (a demo-data addon): removed from each release's tree and from modules.txt, and a commit that touches only them makes no release (release-please's exclude-paths)."
+          },
+          "release-branch": {
+            "type": "boolean",
+            "default": false,
+            "description": "Under branching = \"series\" (addon repositories): a <series>-release branch (18.0-release) that only a release moves, for projects to follow. The release PR then also renames each released addon's migrations/next to its version."
           }
         }
       },
@@ -477,6 +505,35 @@
                 "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
               }
             }
+          },
+          "nix-cache": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "audience",
+              "key",
+              "url"
+            ],
+            "default": {
+              "audience": "",
+              "key": "",
+              "url": ""
+            },
+            "description": "The project's niks3 binary cache: the test gate reads it, and ci.yml's cache job pushes the test gate's shell to it on the integration branch's push and schedule, with the job's OIDC token (id-token: write). audience and key name Actions variables (the cache's OIDC audience, its public key), url a secret (the cache's URL, its read credential); names, never values. \"\" means none; key may be \"\" when the flake's nixConfig lists the key.",
+            "properties": {
+              "audience": {
+                "type": "string",
+                "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
+              }
+            }
           }
         }
       },
@@ -484,6 +541,17 @@
         "type": "object",
         "additionalProperties": false,
         "description": "Rulesets and repository settings, applied by `odoo-nix repo apply`.",
+        "properties": {
+          "enable": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "ports": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Carries each merged pull request to the next Odoo series (.github/workflows/port.yml, the port skill).",
         "properties": {
           "enable": {
             "type": "boolean",

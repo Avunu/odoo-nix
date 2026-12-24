@@ -3,10 +3,10 @@ title: CI
 description: The gates odoo-nix's standards run, the caller workflows sync writes, the reusable odoo-*.yml workflows they call, the CI App, and the Dependabot decision table.
 order: 4
 tags: [standards, ci, github-actions, gates, dependabot]
-updated: 2026-12-11
+updated: 2026-12-24
 ---
 
-With `ci` on, sync writes small **caller** workflows into `.github/workflows/`. Each calls a **reusable** workflow of odoo-nix (`Avunu/odoo-nix/.github/workflows/odoo-*.yml`) at the revision your `flake.lock` pins, so CI moves only when odoo-nix does (`odoo-init --sync` rewrites the `uses:` SHAs). Every job is named `ci`, so a gate's check reads `ci / lint`, `ci / test` or `ci / pr-policy`. The required checks are the gates that are on: `lint` with any lint module, `test` with `tests` and an installable addon that is not `untested`, `pr-policy` with `commits` or `releases`. A gate that is off has no caller, so its check never reports; do not require it.
+With `ci` on, sync writes small **caller** workflows into `.github/workflows/`. Each calls a **reusable** workflow of odoo-nix (`Avunu/odoo-nix/.github/workflows/odoo-*.yml`) at the revision your `flake.lock` pins, so CI moves only when odoo-nix does (`odoo-init --sync` rewrites the `uses:` SHAs). Every job is named `ci`, so a gate's check reads `ci / lint`, `ci / test`, `ci / e2e` or `ci / pr-policy`. The required checks are the gates that are on: `lint` with any lint module, `test` with `tests` and an installable addon that is not `untested`, `e2e` with `tests` and `tests.e2e-suite`, `pr-policy` with `commits` or `releases`. A gate that is off has no caller, so its check never reports; do not require it.
 
 ## The gates
 
@@ -24,7 +24,7 @@ nix develop --no-pure-eval .#odoo-nix-lint -c odoo-nix gate lint
 | `prek` | every hook of `.pre-commit-config.yaml`, with `-c` | any hook module |
 | `manifests` | `odoo-nix check manifests`: the website template, `<series>.x.y.z` versions, the series branch and `.odoo-series` | `addon-manifest` |
 | `icons` | `odoo-nix check icons`: a square `static/description/icon.png` of at least `icons.min-size` pixels and at most `icons.max-bytes` bytes (`--fix` adds a missing one from the org profile's `icons.src-icon`) | `icons` |
-| `submodules` | `odoo-nix check submodules`: every `.gitmodules` entry on `branch = <series>` (projects) | `ci` |
+| `submodules` | `odoo-nix check submodules`: every `.gitmodules` entry on `branch = <series>`, or `<series>-release` outside OCA (projects) | `ci` |
 | `ratchet` | `odoo-nix ratchet coverage --base <merge-base>`: `fail_under` does not fall, `untested` does not grow | `tests` |
 
 The lint shell is the one the odoo-nix your `flake.lock` pins builds over the checkout's path: it links `tools/.venv`, `tools/.bin` and `node_modules` from the checkout's locks, and never evaluates the checkout's own flake, so a project's submodules are not fetched.
@@ -47,28 +47,37 @@ ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate test
 
 Outside CI the test gate uses the dev shell's PostgreSQL. `COVERAGE_FILE` is `.odoo-nix/coverage/.coverage` unless you export one.
 
+### `e2e`
+
+```
+ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate e2e
+```
+
+The project's browser tests (`tests.e2e-suite`) against the deployable build: `modules`, `postgres` (always a throwaway cluster), `build` (`.#e2eServer` and `.#e2e`), `install`, `serve` and `browser`. A step after one that failed is skipped. See [Browser tests](../development/browser-tests.md).
+
 ### What a gate reports
 
 Every step runs, and a step whose module is off is skipped with the reason. `--report` (default `.odoo-nix/gate/<gate>.json`, schema `odoo-nix data-path schema/gate-report.schema.json`) lists each step's status, command, exit code and time; under GitHub Actions a table goes to the job summary and problems become `::error` annotations (`--format github`). The gate exits `1` when a step failed; `2` and `3` only for its own configuration and environment errors and those of the `odoo-nix …` sub-steps. A tool that exits non-zero, coverage under `fail_under` included, is a failed step, exit 1.
 
 ### `pr-policy`
 
-`odoo-nix policy --pr` checks a pull request: its base is the integration branch, a `commits.pr-allowed-bases` glob or (with `commits.allow-stacked`) another open PR's head; its title and every commit pass `committed` with the rendered `committed.toml`; under `develop+series` no addon's manifest version was moved by hand (the bump owns it). A Dependabot PR is exempt from the subject length alone. `odoo-nix policy --commit-msg-file F` is the same per-commit check as a commit-msg hook.
+`odoo-nix policy --pr` checks a pull request: its base is the integration branch, a `commits.pr-allowed-bases` glob or (with `commits.allow-stacked`) another open PR's head; its title and every commit pass `committed` with the rendered `committed.toml`; under `develop+series` no addon's manifest version was moved by hand (the bump owns it); with a [release branch](versioning.md#the-release-branch), new migration scripts are in `migrations/next/` and the title makes a release. A Dependabot PR is exempt from the subject length alone. `odoo-nix policy --commit-msg-file F` is the same per-commit check as a commit-msg hook.
 
 ## The callers
 
 | Caller | Triggers | Calls |
 | --- | --- | --- |
-| `ci.yml` (`name: ci`), when the `lint` or the `test` gate is on | push to the integration branch, `pull_request`, `workflow_dispatch`, and `ci.schedules.ci` when set | `odoo-lint.yml`, `odoo-test.yml` (each gate that is on) |
+| `ci.yml` (`name: ci`), when the `lint` or the `test` gate is on | push to the integration branch, `pull_request`, `workflow_dispatch`, and `ci.schedules.ci` when set | `odoo-lint.yml`, `odoo-test.yml`, `odoo-e2e.yml` (each gate that is on); with `ci.nix-cache`, `odoo-cache.yml` after them, on a push or schedule ([The binary cache](#the-binary-cache)) |
 | `pr-policy.yml` (`name: pr-policy`), only with `commits` or `releases` on | `pull_request` (opened, edited, synchronize, reopened), push to the integration branch, `workflow_dispatch` | `odoo-pr-policy.yml` (skipped on the push, which a required check counts as passed) |
 | `release.yml` | push to the integration branch, `workflow_run` of `ci` on it, `workflow_dispatch`; concurrency `release`, never cancelled | `odoo-release.yml` ([Versioning](versioning.md#the-addons-release-flow)); with `branching = "series"`, `odoo-release-please.yml`; in a project with `branching = "production"`, `odoo-release-production.yml` ([Production releases](production-releases.md)), whose `workflow_dispatch` takes a `tag` |
 | `deps.yml` | `pull_request`, push to the integration branch (with `dependabot.update-branches`), the `ci.project-update` schedule (projects), `workflow_dispatch` | `odoo-deps.yml` |
+| `port.yml`, with `ports` on | `pull_request` (closed, labeled) on the integration branch, `workflow_run` of `ci` and `pr-policy` on `port/**` branches (read from the default branch only), `workflow_dispatch` | `odoo-port.yml` ([Ports](ports.md)) |
 
 `release.yml` is written only where the checkout has a release branch or a release flow: an addon repository with `releases` on, or a project with `releases.branching = "production"`.
 
 ## The reusable workflows
 
-All of them pin every action by SHA, pass inputs through `env:`, clear `$RUNNER_TEMP` on self-hosted runners, and run a fork's pull request on `ubuntu-latest` whatever `ci.runs-on` says. A job that can hold the CI App's private key runs on GitHub-hosted `ubuntu-latest` whatever `ci.runs-on` says, and runs none of the repository's code or its dependencies: `odoo-release.yml`'s `release`; `odoo-release-please.yml`'s `release-please`, `sync` and `upload`; `odoo-release-production.yml`'s `release-please`, `versions` and `production`; and `odoo-deps.yml`'s `relock-push`, `automerge`, `update-branches` and `project-update`. Each installs odoo-nix-tools hash-locked before it mints the token (`standards-install` with `hardened: "true"`: from `Avunu/odoo-nix` only, at the full revision `flake.lock` pins, every dependency from that revision's `py/odoo_nix_tools/uv.lock` by hash, with a pinned uv and no uv cache), and none restores a cache a job that ran the repository's code could have saved.
+All of them pin every action by SHA, pass inputs through `env:`, clear `$RUNNER_TEMP` on self-hosted runners, and run a fork's pull request on `ubuntu-latest` whatever `ci.runs-on` says. A job that can hold the CI App's private key runs on GitHub-hosted `ubuntu-latest` whatever `ci.runs-on` says, and runs none of the repository's code or its dependencies: `odoo-release.yml`'s `release`; `odoo-release-please.yml`'s `release-please`, `sync`, `upload` and `release-branch`; `odoo-release-production.yml`'s `release-please`, `versions` and `production`; and `odoo-deps.yml`'s `relock-push`, `automerge`, `update-branches` and `project-update`. Each installs odoo-nix-tools hash-locked before it mints the token (`standards-install` with `hardened: "true"`: from `Avunu/odoo-nix` only, at the full revision `flake.lock` pins, every dependency from that revision's `py/odoo_nix_tools/uv.lock` by hash, with a pinned uv and no uv cache), and none restores a cache a job that ran the repository's code could have saved.
 
 The code runs in jobs without the key, which hand over what the key job publishes: `package` builds the zip and the wheel and `upload` attaches them; `overlay` builds a project's front ends and `production` adds the files to the release's commit; `relock-plan` relocks a Dependabot nix PR and `relock-push` pushes the patch; `project-update-plan` runs `odoo project update --no-sync` and `project-update` pushes the patch to a branch of its own (`standards/project-update-<run>`) and opens its PR, closing the one it replaces. `package`, `overlay`, `relock-plan`, `project-update-plan` and `repackage` run on `ubuntu-latest` too, whatever `ci.runs-on` says, so no shared self-hosted runner makes what a key job pushes: `odoo-deps.yml` ignores `runs-on`. A key job never trusts the patch: it checks out the base itself, refuses a rename, copy, deletion, mode change, symlink, `..`, `.gitmodules`, `flake.lock` or `.github/` change, and runs `odoo-nix verify-patch` before it mints the token. That allows only the lock directory's `pyproject.toml` and `uv.lock`, and for `project-update` a submodule's gitlink moved to another commit:
 
@@ -82,14 +91,17 @@ The jobs that run the repository's code never get the CI App's key. `odoo-test.y
 | Workflow | Inputs | What it runs |
 | --- | --- | --- |
 | `odoo-lint.yml` | `integration-branch`, `runs-on` | the lint shell of the locked odoo-nix, then `odoo-nix gate lint --format github` |
-| `odoo-test.yml` | `integration-branch`, `runs-on`, `test-timeout-minutes`, `submodule-client-id`; secret `SUBMODULE_PRIVATE_KEY` | the checkout with its submodules (the submodule App's token for private ones), a port offset of its own (`ODOO_NIX_PORT_OFFSET`, the first free from a hash of the run, attempt and runner, so jobs sharing a self-hosted host don't meet on the project's hashed ports), `ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate test`, the log and `coverage.xml` as an artifact |
+| `odoo-test.yml` | `integration-branch`, `runs-on`, `test-timeout-minutes`, `submodule-client-id`, `nix-cache`, `nix-cache-key`; secrets `SUBMODULE_PRIVATE_KEY`, `NIX_CACHE_URL` | the checkout with its submodules (the submodule App's token for private ones), the niks3 cache read when `nix-cache` is set, a port offset of its own (`ODOO_NIX_PORT_OFFSET`, the first free from a hash of the run, attempt and runner, so jobs sharing a self-hosted host don't meet on the project's hashed ports), `ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate test`, the log and `coverage.xml` as an artifact |
+| `odoo-e2e.yml` | as `odoo-test.yml` | `odoo-test.yml`'s checkout, submodules, cache read and port offset, then `ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate e2e --format github`. Next, nix-devops's `playwright-report`, which uploads the report, the traces and the summary (`e2e`) and, on a failure, `failures-e2e`. Then the gate's report and Odoo's logs (`gate-e2e`) |
+| `odoo-cache.yml` | `integration-branch`, `runs-on`, `submodule-client-id`, `nix-cache`, `nix-cache-key`; secrets `SUBMODULE_PRIVATE_KEY`, `NIX_CACHE_URL` (required) | on a push or schedule of the integration branch only: the checkout with its submodules as `odoo-test.yml`'s, the test gate's shell built (`nix print-dev-env --profile`), and its closure pushed to the niks3 cache with the job's OIDC token; the caller grants `id-token: write` |
 | `odoo-pr-policy.yml` | `integration-branch`, `runs-on` | odoo-nix-tools installed at the locked revision, `committed` from the locked odoo-nix, then the policy |
 | `odoo-release.yml` | `integration-branch`, `release-branch` (required), `runs-on`, `client-id`; secret `APP_PRIVATE_KEY` | the bump and the fast-forward, with the App's token |
-| `odoo-release-please.yml` | `series-branch` (required), `repackage`, `runs-on` (ignored), `client-id`; secret `APP_PRIVATE_KEY` | release-please on a series branch, the manifest versions written into its release PR, and each release's zip and wheel attached, all with the App's token ([Versioning](versioning.md)) |
+| `odoo-release-please.yml` | `series-branch` (required), `release-branch`, `repackage`, `runs-on` (ignored), `client-id`; secret `APP_PRIVATE_KEY` | release-please on a series branch, the manifest versions written into its release PR, each release's zip and wheel attached and, with `release-branch`, that branch moved to the release, all with the App's token ([Versioning](versioning.md)) |
 | `odoo-release-production.yml` | `integration-branch` (required), `tag`, `node-version` (24), `runs-on` (ignored), `client-id`; secret `APP_PRIVATE_KEY` | release-please on the integration branch, the addon versions and migration folders set on its release PR, the front ends built with no secret, and one commit per release pushed to `production`, only from a tag that is on the integration branch ([Production releases](production-releases.md)) |
 | `odoo-deps.yml` | `shape` (required), `integration-branch`, `runs-on`, `auto-merge`, `auto-merge-policy`, `update-branches`, `merge-method`, `client-id`, `submodule-client-id`; secrets `APP_PRIVATE_KEY`, `SUBMODULE_PRIVATE_KEY` | `relock-plan`/`relock-push` (addons), `automerge`, `update-branches`, `project-update-plan`/`project-update` (projects) |
+| `odoo-port.yml` | `pull-request`, `again`, `merge-method`, `client-id`; secret `APP_PRIVATE_KEY` | `port`: the pull request cherry-picked onto the next series; `status`: a port labelled when its checks failed, or merged when they are green ([Ports](ports.md)) |
 
-Where a job needs `odoo-nix` itself, it installs odoo-nix-tools at the odoo-nix revision the checkout's `flake.lock` pins (with `uv tool install`, or, in a job that can hold the CI App's key, hash-locked from that revision's `uv.lock`), through devops-nix's composite actions (`standards-install`, then `standards-pr-policy`, `standards-release-ff`, `standards-deps-automerge` or `standards-update-branches`); `standards-install` exports `ODOO_NIX_EXPECT_REV` for the skew check. It reads the revision from `flake.lock`'s `odoo-nix` node, which must be locked from a `github:` URL: with `dev-shell.odoo-nix-url` set to a `git+…` URL, `odoo-pr-policy.yml`, `odoo-release.yml`, `odoo-deps.yml` and `fleet-audit.yml` fail (`odoo-lint.yml` and `odoo-test.yml` still run). Nix runs what needs it: the lint shell, the test gate, `committed`, the relock and `odoo project update`.
+Where a job needs `odoo-nix` itself, it installs odoo-nix-tools at the odoo-nix revision the checkout's `flake.lock` pins (with `uv tool install`, or, in a job that can hold the CI App's key, hash-locked from that revision's `uv.lock`), through nix-devops's composite actions (`standards-install`, then `standards-pr-policy`, `standards-release-ff`, `standards-deps-automerge` or `standards-update-branches`); `standards-install` exports `ODOO_NIX_EXPECT_REV` for the skew check. It reads the revision from `flake.lock`'s `odoo-nix` node, which must be locked from a `github:` URL: with `dev-shell.odoo-nix-url` set to a `git+…` URL, `odoo-pr-policy.yml`, `odoo-release.yml`, `odoo-deps.yml` and `fleet-audit.yml` fail (`odoo-lint.yml` and `odoo-test.yml` still run). Nix runs what needs it: the lint shell, the test gate, `committed`, the relock and `odoo project update`.
 
 ### The CI App
 
@@ -113,6 +125,47 @@ The test gate and `project-update-plan` fail before any of the repository's code
 
 **Upgrading a project with private submodules.** Since odoo-nix#184, `odoo-test.yml` takes no `APP_PRIVATE_KEY` and `client-id`: a project whose `.gitmodules` names a private repository needs `ci.submodule-app` before the rollout to this version, or its `ci / test` (the rollout PR's own included) fails to fetch that submodule. Create the App, store its variable and secret, set `ci.submodule-app` (in the org profile, or the project's `[tool.odoo-nix.ci]`), then roll out.
 
+## The binary cache
+
+A project can have a [niks3](https://github.com/Mic92/niks3) binary cache of its own, served at `https://cache.<domain>/<path>`, where the random path is the read credential. CI reads it and, on the integration branch, pushes to it, and developers' machines read it through the flake.
+
+```toml
+[tool.odoo-nix.ci.nix-cache]   # or the org profile's [ci.nix-cache]
+audience = "NIX_CACHE_AUDIENCE" # an Actions variable: the cache's OIDC audience
+key = "NIX_CACHE_KEY"           # an Actions variable: its public key ("" if the flake lists it)
+url = "NIX_CACHE_URL"           # a secret: the cache's URL, its read credential
+```
+
+These are names, never values, as for the Apps. With `audience` and `url` named, sync writes into `ci.yml`:
+
+- on the `test` job, `nix-cache: niks3:<audience>` (empty while the variable is unset, which turns the cache off), `nix-cache-key` and the secret `NIX_CACHE_URL`. `odoo-test.yml` then runs nix-devops's `nix-cache` action after the Nix installer: it sets `accept-flake-config = true`, so Nix honours the flake's `nixConfig`, and adds the URL and key as substituters. The test job only reads, so it asks for no OIDC token.
+- a `cache` job (`ci / cache`), which needs the gates and runs only on a push or schedule. It calls `odoo-cache.yml` with `permissions: contents: read, id-token: write`. That workflow builds the test gate's shell and pushes its whole closure with the job's GitHub OIDC token, so no secret can write to the cache. The cache's push rule binds the repository (or its owner), `refs/heads/<integration branch>` and the `push` or `schedule` event, so a pull request's token is refused even if a workflow asked for one.
+
+GitHub checks the permissions every job of a called workflow asks for when the run starts, whatever its `if:` says. A job of `odoo-test.yml` that asked for `id-token: write` would therefore break every caller that does not grant it. That is why the push lives in `odoo-cache.yml`, which only a caller with a cache calls. A caller you write by hand passes the same inputs and secret, and grants `id-token: write` on the job that calls `odoo-cache.yml` and on no other.
+
+The URL in the secret is enough for CI. For developers' machines, commit the project's cache and the two layers' in the flake's `nixConfig`: odoo-nix's, which holds what every project builds on (odoo-ls, the CLI and the Odoo Python builds), and nix-devops's. `avc cache show <client> --layers odoo-nix,nix-devops` prints the block:
+
+```nix
+nixConfig = {
+  extra-substituters = [
+    "https://devenv.cachix.org"
+    "https://cache.<domain>/<the project's path>"
+    "https://cache.avunu.io/odoo-nix"
+    "https://cache.avunu.io/nix-devops"
+  ];
+  extra-trusted-public-keys = [
+    "devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw="
+    "<client>-1:<key>"
+    "odoo-nix-1:WTRUJiAGsQUDQiq7fO01e69NXowa6Wk2kdkUeTD1Zjw="
+    "nix-devops-1:yB/UIHsKLQXLTkDUo+pIbsDj1R9gpKsjqVpR7ZHu1gE="
+  ];
+};
+```
+
+Nix asks each developer once whether to trust these settings. The project's URL is its read credential, so it is only as private as the least private repository that commits it, and a public repository never commits it. The two layers' caches are public.
+
+A self-hosted runner's Nix uses a substituter that the flake or `NIX_CONFIG` names only for a trusted user, or when the daemon lists the cache in `trusted-substituters`. On NixOS, set `nix.settings.trusted-users` to include the runner's user, or put the cache's full URL (`https://cache.<domain>/<path>`) in `nix.settings.trusted-substituters` and its key in `trusted-public-keys`: Nix compares the whole URL, so the hostname alone trusts nothing. A GitHub-hosted runner's Nix already trusts its user.
+
 ## Dependabot
 
 `.github/dependabot.yml` updates GitHub Actions and the Nix inputs, one entry per `dependabot.target-branches` branch (default: the integration branch), on `dependabot.schedule` with a `cooldown-days` cooldown, except for an addon repository's `ocb` input, which follows the branch tip (a cooldown would lock an odoo/odoo commit that OCB merged, which has no OCB `pyproject.toml`); its `updates` local region takes your own entries (an addon's own `package.json`, say). The locked tools (`tools/uv.lock`, `package-lock.json`) are not configured: they follow the series data.
@@ -122,7 +175,7 @@ With `dependabot.auto-merge`, `odoo-deps.yml` gives every Dependabot PR a verdic
 | # | Ecosystem | Matches | Verdict |
 | --- | --- | --- | --- |
 | 1 | github-actions | odoo-nix's reusable workflows (`$engine`, `Avunu/odoo-nix/*`) | review, sticky: they move with the locked odoo-nix |
-| 2 | github-actions | `Avunu/devops-nix`, `Avunu/devops-nix/*` | review, sticky |
+| 2 | github-actions | `Avunu/nix-devops`, `Avunu/nix-devops/*` | review, sticky |
 | 3, 4 | github-actions | grouped, or a single named action | auto |
 | 5 | nix | `odoo-nix`, `standards-profile` | close: they move with `odoo-nix repo rollout` |
 | 6 | nix | any other input (nixpkgs, `ocb`, an `oca-*` source) | relock: `nix run .#relock` on the PR first (addons mode) |

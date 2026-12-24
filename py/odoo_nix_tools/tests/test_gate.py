@@ -716,3 +716,224 @@ class AgreesWithOdooTestAll(GateCase):
                         gate.tested(rc), self.testrun.all_modules(root, env)
                     )
                 self.assertNotIn(skip, gate.tested(rc))
+
+
+class FakeServer:
+    """The e2e gate's Odoo: running until ``exit_code`` says otherwise."""
+
+    def __init__(self, exit_code: int | None = None):
+        self.exit_code = exit_code
+        self.terminated = False
+
+    def poll(self) -> int | None:
+        return 0 if self.terminated else self.exit_code
+
+    def terminate(self) -> None:
+        self.terminated = True
+
+    def wait(self, timeout: float | None = None) -> int:
+        return 0
+
+    def kill(self) -> None:
+        self.terminated = True
+
+
+class E2E(GateCase):
+    """``gate e2e``: under ``tests.e2e-suite``, the deployable build and the suite (nix
+    build, faked), a throwaway cluster, the modules installed, the server until its
+    health answers, then the suite with ``E2E_MODE=ci``."""
+
+    SETTINGS = (
+        'tests.e2e-suite = "custom/fixture_app"\n'
+        'tests.e2e-modules = ["fixture_demo"]\n'
+        'tests.e2e-dev-mode = "xml"\n'
+    )
+
+    def e2e_project(
+        self, settings: str = SETTINGS, modules_txt: str | None = None
+    ) -> Path:
+        root = self.project()
+        config = root / "pyproject.toml"
+        config.write_text(
+            config.read_text().replace(
+                "[tool.odoo-nix]\n", f"[tool.odoo-nix]\n{settings}", 1
+            )
+        )
+        if modules_txt is not None:
+            (root / "modules.txt").write_text(modules_txt)
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "e2e")
+        return root
+
+    def suite(self, root: Path) -> Path:
+        """What `nix build .#e2e` leaves (the build itself is faked)."""
+        command = root / ".odoo-nix/e2e/suite/bin/fixture-e2e"
+        command.parent.mkdir(parents=True, exist_ok=True)
+        command.write_text("#!/bin/sh\n")
+        command.chmod(0o755)
+        return command
+
+    def run_e2e(
+        self,
+        root: Path,
+        fake: Fake,
+        server: FakeServer | None = None,
+        healthy: bool = True,
+    ) -> tuple[int, dict, list[list[str]], list[str]]:
+        spawned: list[list[str]] = []
+        probed: list[str] = []
+        srv = server or FakeServer()
+
+        def spawn(argv, cwd, env, log):
+            spawned.append([str(a) for a in argv])
+            return srv
+
+        def probe(url: str) -> bool:
+            probed.append(url)
+            return healthy
+
+        code, report = self.gate(
+            root,
+            "e2e",
+            fake,
+            spawn=spawn,
+            probe=probe,
+            health_timeout=0.05,
+            health_interval=0.01,
+        )
+        return code, report, spawned, probed
+
+    def test_off_without_a_suite(self) -> None:
+        root = self.project()
+        fake = Fake()
+        code, report = self.gate(root, "e2e", fake)
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            {s["reason"] for s in report["steps"]}, {"tests.e2e-suite is unset"}
+        )
+        self.assertEqual(fake.calls, [])
+
+    def test_runs_the_suite_against_the_build(self) -> None:
+        root = self.e2e_project(
+            modules_txt="fixture_sale\n# a comment\n\nfixture_demo\n"
+        )
+        suite = self.suite(root)
+        fake = Fake()
+        code, report, spawned, probed = self.run_e2e(root, fake)
+        self.assertEqual(code, 0, report)
+        self.assertEqual(
+            self.steps(report),
+            {
+                "modules": "passed",
+                "postgres": "passed",
+                "build": "passed",
+                "install": "passed",
+                "serve": "passed",
+                "browser": "passed",
+            },
+        )
+        names = [" ".join(c[:2]) for c in fake.calls]
+        self.assertEqual(
+            names,
+            [
+                "odoo-nix-db-nocow prepare",
+                "initdb -D",
+                "pg_ctl -D",
+                "nix build",
+                "nix build",
+                "odoo-e2e-server -d",
+                "fixture-e2e",
+                "pg_ctl -D",
+            ],
+        )
+        # The cluster's own port, whatever PGPORT says.
+        start = fake.calls[2]
+        self.assertIn("-p 5432", start[start.index("-o") + 1])
+        self.assertEqual(fake.calls[3][-1], ".#e2eServer")
+        self.assertEqual(fake.calls[4][-1], ".#e2e")
+        install = fake.calls[5]
+        # modules.txt's, then tests.e2e-modules, once each.
+        self.assertEqual(install[install.index("-i") + 1], "fixture_sale,fixture_demo")
+        self.assertIn("--stop-after-init", install)
+        self.assertEqual(install[install.index("--db_port") + 1], "5432")
+        # The server: its own ports, the e2e database only, --dev from the settings.
+        (serve,) = spawned
+        self.assertIn("--dev=xml", serve)
+        self.assertEqual(serve[serve.index("--db-filter") + 1], "^e2e$")
+        port = serve[serve.index("--http-port") + 1]
+        self.assertEqual(probed[0], f"http://127.0.0.1:{port}/web/health")
+        # The suite: CI mode, against that server, reporting under .odoo-nix/e2e/report.
+        env = fake.envs[6]
+        self.assertEqual(fake.calls[6], [suite.name])
+        self.assertEqual(env["E2E_MODE"], "ci")
+        self.assertEqual(env["E2E_BASE_URL"], f"http://127.0.0.1:{port}")
+        self.assertTrue(env["E2E_OUTPUT_DIR"].endswith(".odoo-nix/e2e/report"))
+
+    def test_installable_addons_without_modules_txt(self) -> None:
+        root = self.e2e_project(settings=self.SETTINGS + 'shape = "project"\n')
+        git(root, "rm", "-q", "modules.txt")
+        git(root, "commit", "-q", "-m", "no modules.txt")
+        self.suite(root)
+        fake = Fake()
+        code, report, _, _ = self.run_e2e(root, fake)
+        self.assertEqual(code, 0, report)
+        install = next(c for c in fake.calls if c[0] == "odoo-e2e-server")
+        self.assertEqual(install[install.index("-i") + 1], "fixture_sale,fixture_demo")
+
+    def test_a_failed_test_fails_the_gate_and_stops_everything(self) -> None:
+        root = self.e2e_project()
+        self.suite(root)
+        server = FakeServer()
+        fake = Fake({"fixture-e2e": 1})
+        code, report, _, _ = self.run_e2e(root, fake, server=server)
+        self.assertEqual((code, report["status"]), (1, "failed"))
+        self.assertEqual(self.steps(report)["browser"], "failed")
+        self.assertTrue(server.terminated)
+        self.assertEqual((fake.calls[-1][0], fake.calls[-1][-1]), ("pg_ctl", "stop"))
+
+    def test_steps_after_a_failure_are_skipped(self) -> None:
+        root = self.e2e_project()
+        fake = Fake({"nix build": 1})
+        code, report, spawned, _ = self.run_e2e(root, fake)
+        self.assertEqual(code, 1)
+        steps = self.steps(report)
+        self.assertEqual(steps["build"], "failed")
+        for name in ("install", "serve", "browser"):
+            self.assertEqual(steps[name], "skipped")
+        self.assertEqual(spawned, [])
+
+    def test_a_server_that_exits_or_never_answers(self) -> None:
+        root = self.e2e_project()
+        self.suite(root)
+        code, report, _, _ = self.run_e2e(
+            root, Fake(), server=FakeServer(exit_code=255)
+        )
+        self.assertEqual(code, 1)
+        serve = next(s for s in report["steps"] if s["name"] == "serve")
+        self.assertIn("Odoo exited 255", serve["reason"])
+        self.assertEqual(self.steps(report)["browser"], "skipped")
+
+        code, report, _, probed = self.run_e2e(root, Fake(), healthy=False)
+        self.assertEqual(code, 1)
+        serve = next(s for s in report["steps"] if s["name"] == "serve")
+        self.assertIn("did not answer", serve["reason"])
+        self.assertTrue(probed)
+
+    def test_no_suite_command_is_the_environment(self) -> None:
+        root = self.e2e_project()
+        code, report, _, _ = self.run_e2e(root, Fake())
+        self.assertEqual(code, 3)
+        self.assertEqual(self.steps(report)["browser"], "failed")
+
+    def test_the_gate_is_on_with_a_suite(self) -> None:
+        from odoo_nix_tools import context
+
+        on = {"tests": True}
+        facts = {"installable": ["a"]}
+        self.assertIn(
+            "e2e", context.gates(on, {"tests": {"e2e-suite": "custom/app"}}, facts)
+        )
+        self.assertNotIn("e2e", context.gates(on, {"tests": {}}, facts))
+        self.assertNotIn(
+            "e2e", context.gates({"tests": False}, {"tests": {"e2e-suite": "x"}}, facts)
+        )

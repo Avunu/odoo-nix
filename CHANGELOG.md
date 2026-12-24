@@ -1,5 +1,75 @@
 # Changelog
 
+## [3.7.0](https://github.com/Avunu/odoo-nix/compare/v3.6.1...v3.7.0) (2026-12-24)
+
+
+### Features
+
+* **release:** a &lt;series&gt;-release branch that only a release moves ([#264](https://github.com/Avunu/odoo-nix/issues/264)) ([96164bc](https://github.com/Avunu/odoo-nix/commit/96164bc222279dc5f0d7a8fe50a11937ca5b96c5))
+
+## [3.6.1](https://github.com/Avunu/odoo-nix/compare/v3.6.0...v3.6.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump googleapis/release-please-action ([#257](https://github.com/Avunu/odoo-nix/issues/257)) ([8a6de1d](https://github.com/Avunu/odoo-nix/commit/8a6de1d119c7c98acf8af4e2e3b597145596994f))
+* read odoo-nix's binary cache from the flake, and retry its uploads ([#259](https://github.com/Avunu/odoo-nix/issues/259)) ([afca11d](https://github.com/Avunu/odoo-nix/commit/afca11dee09889c2cff01f033080c3b96546fe9a))
+
+## [3.6.0](https://github.com/Avunu/odoo-nix/compare/v3.5.1...v3.6.0) (2026-12-21)
+
+
+### Features
+
+* **gate:** a browser-test gate and scheduled runs on the host ([#256](https://github.com/Avunu/odoo-nix/issues/256)) ([25f26e8](https://github.com/Avunu/odoo-nix/commit/25f26e8937b38090b6bde486f520b1eb7feac19a))
+
+
+### Bug Fixes
+
+* **deps:** bump https://github.com/astral-sh/ruff-pre-commit ([#251](https://github.com/Avunu/odoo-nix/issues/251)) ([77ad532](https://github.com/Avunu/odoo-nix/commit/77ad532043b458f01d8d797a632c873e1d5d211d))
+* **deps:** bump the nix group with 2 updates ([#253](https://github.com/Avunu/odoo-nix/issues/253)) ([cf546ec](https://github.com/Avunu/odoo-nix/commit/cf546ecef0e44338b3ffe2ee7283af5cc3665f2b))
+* **deps:** bump the ocb group with 2 updates ([#252](https://github.com/Avunu/odoo-nix/issues/252)) ([45fa4ec](https://github.com/Avunu/odoo-nix/commit/45fa4ecb09ed651cb1aa775bb5b983d79f059a7d))
+
+## [3.5.1](https://github.com/Avunu/odoo-nix/compare/v3.5.0...v3.5.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **release:** let the pull request that adopts production add release-please's files ([#248](https://github.com/Avunu/odoo-nix/issues/248)) ([50e0bff](https://github.com/Avunu/odoo-nix/commit/50e0bff58b8c317298615f7ec86321725cb2ba80))
+
+## [3.5.0](https://github.com/Avunu/odoo-nix/compare/v3.4.0...v3.5.0) (2026-12-19)
+
+
+### Features
+
+* openworx repo tracking ([#244](https://github.com/Avunu/odoo-nix/issues/244)) ([81fd01b](https://github.com/Avunu/odoo-nix/commit/81fd01b1db553d44da68c445edaa9e9718deac13))
+
+
+### Bug Fixes
+
+* **deps:** bump googleapis/release-please-action ([#240](https://github.com/Avunu/odoo-nix/issues/240)) ([4d9f6ca](https://github.com/Avunu/odoo-nix/commit/4d9f6ca67a0f74063ce61ca3ee777fbe37454f4e))
+* **deps:** bump the nix group with 2 updates ([#242](https://github.com/Avunu/odoo-nix/issues/242)) ([15ba6a6](https://github.com/Avunu/odoo-nix/commit/15ba6a67c6d5059fed766086e99427ea8925c293))
+* **deps:** bump the ocb group with 2 updates ([#241](https://github.com/Avunu/odoo-nix/issues/241)) ([0f6293d](https://github.com/Avunu/odoo-nix/commit/0f6293d318e0b84823f2dfe25fb1dc3a999d056d))
+* **release:** wrap the production release rule in AGENTS.md as prettier does ([#246](https://github.com/Avunu/odoo-nix/issues/246)) ([4ef9eb5](https://github.com/Avunu/odoo-nix/commit/4ef9eb59b4a28dcd8392a67b2e1a49120fae291e))
+
+## [3.4.0](https://github.com/Avunu/odoo-nix/compare/v3.3.0...v3.4.0) (2026-12-16)
+
+
+### Features
+
+* **ci:** niks3 binary caches for projects and odoo-nix's layer ([#236](https://github.com/Avunu/odoo-nix/issues/236)) ([1d1b875](https://github.com/Avunu/odoo-nix/commit/1d1b875761366568af2d6a7faaa9748e46b7519c))
+* **module:** track third-party addon repos in the catalog ([#239](https://github.com/Avunu/odoo-nix/issues/239)) ([0181cce](https://github.com/Avunu/odoo-nix/commit/0181ccece424f97c1bbebb4e42a2ed6dd2105a76))
+* **release:** release a project to a production branch ([#227](https://github.com/Avunu/odoo-nix/issues/227)) ([b7ea8ad](https://github.com/Avunu/odoo-nix/commit/b7ea8adb2cd83155d258b054575687648cf00296))
+
+
+### Bug Fixes
+
+* **deps:** bump actions/setup-node ([#230](https://github.com/Avunu/odoo-nix/issues/230)) ([aef3b25](https://github.com/Avunu/odoo-nix/commit/aef3b2546f985d2c4ff4b213e0c3417f414e9f5d))
+* **deps:** bump googleapis/release-please-action ([#237](https://github.com/Avunu/odoo-nix/issues/237)) ([1e2a7c6](https://github.com/Avunu/odoo-nix/commit/1e2a7c64c9f5f7d9f481ca3ba98113faaf482c70))
+* **deps:** bump the nix group with 3 updates ([#225](https://github.com/Avunu/odoo-nix/issues/225)) ([7cc1c41](https://github.com/Avunu/odoo-nix/commit/7cc1c41403dce1eaae084e456b118b8930b74be4))
+* **deps:** bump the ocb group with 2 updates ([#231](https://github.com/Avunu/odoo-nix/issues/231)) ([2a54303](https://github.com/Avunu/odoo-nix/commit/2a543039a2279701f6d8feb45629b8eb271c43ae))
+* **deps:** bump the ocb group with 3 updates ([#224](https://github.com/Avunu/odoo-nix/issues/224)) ([a7000c0](https://github.com/Avunu/odoo-nix/commit/a7000c0862a73656d047180306422cc398b79b2f))
+* **gate:** keep the CI test database off btrfs copy-on-write ([#228](https://github.com/Avunu/odoo-nix/issues/228)) ([82ef8d2](https://github.com/Avunu/odoo-nix/commit/82ef8d2f1b4bc5a6e61f02430fea687a69cc9233))
+
 ## [3.3.0](https://github.com/Avunu/odoo-nix/compare/v3.2.2...v3.3.0) (2026-12-09)
 
 

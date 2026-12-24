@@ -23,14 +23,14 @@
 # journal (Vector -> Loki, `journalctl -p warning`) filters on.
 #
 # With hardening.enable (on by default since 2.0.0), every unit this
-# module defines runs under devops-nix's systemd sandboxing baseline
-# (lib.nixos.hardening; devops-nix docs/conventions.md, Unit hardening), with what it
+# module defines runs under nix-devops's systemd sandboxing baseline
+# (lib.nixos.hardening; nix-devops docs/conventions.md, Unit hardening), with what it
 # legitimately needs named next to it. There is no UMask: Odoo
 # writes the filestore that nginx serves through the service group
 # (nginx.xSendfile, odoo-nix#51); backups and snapshots get their modes where
 # they are written.
 #
-# devops-nix's library arrives as the module argument `odooNixBase`, and
+# nix-devops's library arrives as the module argument `odooNixBase`, and
 # its packages, by system, as `odooNixPackages`: flake.nixosModules.default
 # sets them, so import that, not this file alone.
 {
@@ -57,7 +57,7 @@ let
   socketAuth = cfg.database.createLocally && cfg.database.passwordFile == null;
 
   # The journal-field contract shared with frappe-nix and wordpress-nix
-  # (devops-nix lib.journald.fields; docs/conventions.md, Journald
+  # (nix-devops lib.journald.fields; docs/conventions.md, Journald
   # vocabulary): APP_SERVICE names the role, APP_SITE the site the unit
   # serves, and a unit this module defines has SyslogIdentifier=odoo-<role>.
   # With no pinned dbName (multi-database via dbFilter) no one site is
@@ -182,7 +182,7 @@ let
 
   xSendfile = cfg.nginx.enable && cfg.nginx.xSendfile;
 
-  # The vhost, its locations and the upstreams, from devops-nix's
+  # The vhost, its locations and the upstreams, from nix-devops's
   # lib.nixos.nginx (docs/conventions.md, nginx configuration).
   #
   # Behind the socket listener every location opts out of
@@ -193,6 +193,46 @@ let
   # sets the whole header block instead (lib.nixos.nginx.socketProxyHeaders).
   inherit (odooNixBase.nixos) nginx;
   proxy = args: nginx.proxy ({ viaSocket = nginxSocket; } // args);
+
+  # The browser tests' loopback listener (e2e): a self-signed certificate for
+  # the public name, made once at boot, and nothing else listening on it.
+  e2eOn = cfg.e2e.enable;
+  e2eTlsDir = "/var/lib/odoo-e2e-tls";
+
+  # The vhost's locations, on the public listener and, for the browser tests,
+  # the loopback one (e2e).
+  odooLocations = {
+    "/" = proxy {
+      pass = "http://odoo";
+      extraConfig = ''
+        proxy_redirect off;
+      '';
+    };
+    # The gevent process under workers, the threaded server itself
+    # without (websocketUpstream).
+    "/websocket" = proxy {
+      pass = "http://${websocketUpstream}";
+      websockets = true;
+    };
+    "/longpolling" = proxy {
+      pass = "http://${websocketUpstream}";
+      websockets = true;
+    };
+    # Where Odoo's X-Accel-Redirect points (nginx.xSendfile). internal:
+    # reachable only through that header, never by a client's request.
+    # Follows data_dir; none when a host unset it (null).
+    "/web/filestore/" = mkIf (xSendfile && dataDir != null) (
+      nginx.internal { alias = "${dataDir}/filestore/"; }
+    );
+    "~* /web/static/" = proxy {
+      pass = "http://odoo";
+      extraConfig = ''
+        proxy_cache_valid 200 60m;
+        proxy_buffering on;
+        expires 864000;
+      '';
+    };
+  };
 
   # odoo.conf's INI dialect (lib/odoo-ini.nix, shared with the dev shell):
   # bools as True/False, lists comma-separated, null as the key's absence.
@@ -261,7 +301,7 @@ let
 
   runtimeConf = "${cfg.stateDir}/odoo.conf";
 
-  # The PDF renderer: devops-nix's pdfkiln, which provides the
+  # The PDF renderer: nix-devops's pdfkiln, which provides the
   # wkhtmltopdf command. It renders with Chromium (nixpkgs' chromium here).
   pdfkiln = odooNixPackages.${pkgs.stdenv.hostPlatform.system}.pdfkiln;
 
@@ -317,7 +357,7 @@ let
   # The secret files, as systemd credentials: systemd reads them (as root,
   # wherever the host keeps them) and hands odoo-init private copies under
   # $CREDENTIALS_DIRECTORY, so init runs as the service user with no
-  # capabilities (devops-nix docs/conventions.md, Production secrets).
+  # capabilities (nix-devops docs/conventions.md, Production secrets).
   credentials =
     lib.optional (cfg.database.passwordFile != null) {
       name = "db_password";
@@ -396,14 +436,14 @@ in
   # Names removed in 2.0.0, each with what replaced it
   # (docs/development/upgrading.md, "1.x to 2.0").
   imports = [
-    # devops-nix docs/conventions.md, Database logging; frappe-nix's name.
+    # nix-devops docs/conventions.md, Database logging; frappe-nix's name.
     (lib.mkRemovedOptionModule [
       "services"
       "odoo-nix"
       "logging"
       "slowQueryMs"
     ] "Use services.odoo-nix.database.slowQueryMs (odoo-nix 2.0.0).")
-    # devops-nix docs/conventions.md, Journald enablement.
+    # nix-devops docs/conventions.md, Journald enablement.
     (lib.mkRemovedOptionModule [ "services" "odoo-nix" "logging" "journald" ]
       "Odoo logs to the journal natively whenever stderr is the journal stream; remove the option (odoo-nix 2.0.0)."
     )
@@ -422,11 +462,11 @@ in
       type = types.bool;
       default = true;
       description = ''
-        Run odoo, odoo-migrate and odoo-init under devops-nix's
+        Run odoo, odoo-migrate and odoo-init under nix-devops's
         systemd sandboxing baseline (lib.nixos.hardening): ProtectSystem=strict
         with only the state directory writable, ProtectHome, PrivateTmp,
         PrivateDevices, no capabilities, a syscall filter, and the rest of the
-        baseline (devops-nix docs/conventions.md, Unit hardening). odoo
+        baseline (nix-devops docs/conventions.md, Unit hardening). odoo
         and odoo-migrate run its chromium profile (PDF reports, rendered by
         pdfkiln) and jit profile (rtlcss), so they may map W+X memory. Every key
         is a mkDefault, so a host can relax one per unit.
@@ -758,8 +798,8 @@ in
       '';
     };
 
-    # devops-nix's shared migrate.{enable,snapshot,rollbackOnFailure,
-    # snapshotRetention} (devops-nix docs/conventions.md, Migrate on deploy), plus odoo-nix's
+    # nix-devops's shared migrate.{enable,snapshot,rollbackOnFailure,
+    # snapshotRetention} (nix-devops docs/conventions.md, Migrate on deploy), plus odoo-nix's
     # own full and timeout. odoo-migrate.service runs before every start of
     # odoo.service and updates the modules whose code changed (content
     # checksums recorded in the database, the same ones OCA
@@ -855,6 +895,58 @@ in
       };
     };
 
+    # The project's browser tests on a timer, inside this host (nix-devops's
+    # lib.playwright runner; odoo-nix docs/development/browser-tests.md). The
+    # suite opens https://<hostname>, which the browser and the test process
+    # both send to a loopback-only TLS listener of the vhost (127.0.0.1:443,
+    # a certificate made at boot): no request leaves the host.
+    e2e = {
+      enable = mkEnableOption "the project's browser tests on a timer (needs nginx.enable)";
+      package = mkOption {
+        type = types.package;
+        example = lib.literalExpression "inputs.myproject.packages.x86_64-linux.e2e";
+        description = "The suite: the project flake's packages.e2e.";
+      };
+      name = mkOption {
+        type = types.str;
+        default = "odoo";
+        description = "The suite's name: its units are e2e-<name>, its metrics' `suite` label.";
+      };
+      hostname = mkOption {
+        type = types.str;
+        default = cfg.nginx.domain;
+        defaultText = lib.literalExpression "config.services.odoo-nix.nginx.domain";
+        example = "erp.example.com";
+        description = "The public name the tests open, as https://<hostname>.";
+      };
+      grep = mkOption {
+        type = types.nullOr types.str;
+        default = "@prod";
+        description = "The tag of the tests that run here; null for every test (a database with the demo users only).";
+      };
+      schedule = mkOption {
+        type = types.str;
+        default = "*:0/30";
+        description = "When to run, as systemd.time(7) OnCalendar.";
+      };
+      block = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        description = "Hosts the browser never reaches: analytics a run would otherwise count.";
+      };
+      environmentFile = mkOption {
+        type = types.nullOr types.path;
+        default = null;
+        description = "VAR=value lines for the suite: the sign-in of the user the `@prod` tests run as.";
+      };
+      metricsDir = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "/var/lib/prometheus-node-exporter-text";
+        description = "Where the run writes <name>.prom for node_exporter's textfile collector.";
+      };
+    };
+
     extraEnv = mkOption {
       type = types.attrsOf types.str;
       default = { };
@@ -944,6 +1036,10 @@ in
     ];
 
     assertions = [
+      {
+        assertion = !e2eOn || (cfg.nginx.enable && cfg.e2e.hostname != "");
+        message = "services.odoo-nix.e2e.enable needs nginx.enable, and e2e.hostname (by default nginx.domain): the tests open https://<hostname> on the vhost's loopback listener.";
+      }
       {
         # 1.0's flat settings (see flatKeys): one message for all of them.
         assertion = flatDefs == [ ];
@@ -1237,7 +1333,7 @@ in
     # a mkDefault, so the host may send it elsewhere); the access log as one
     # JSON object per request, to the journal under
     # SYSLOG_IDENTIFIER=nginx_access, at the http level so every server block
-    # inherits it (devops-nix's lib.nixos.nginx).
+    # inherits it (nix-devops's lib.nixos.nginx).
     services.nginx = mkIf cfg.nginx.enable (
       nginx.serviceDefaults { inherit (cfg.logging) accessLog; }
       // {
@@ -1261,40 +1357,69 @@ in
             '';
           }
           // {
-            locations = {
-              "/" = proxy {
-                pass = "http://odoo";
-                extraConfig = ''
-                  proxy_redirect off;
-                '';
-              };
-              # The gevent process under workers, the threaded server itself
-              # without (websocketUpstream).
-              "/websocket" = proxy {
-                pass = "http://${websocketUpstream}";
-                websockets = true;
-              };
-              "/longpolling" = proxy {
-                pass = "http://${websocketUpstream}";
-                websockets = true;
-              };
-              # Where Odoo's X-Accel-Redirect points (nginx.xSendfile). internal:
-              # reachable only through that header, never by a client's request.
-              # Follows data_dir; none when a host unset it (null).
-              "/web/filestore/" = mkIf (xSendfile && dataDir != null) (
-                nginx.internal { alias = "${dataDir}/filestore/"; }
-              );
-              "~* /web/static/" = proxy {
-                pass = "http://odoo";
-                extraConfig = ''
-                  proxy_cache_valid 200 60m;
-                  proxy_buffering on;
-                  expires 864000;
-                '';
-              };
-            };
+            locations = odooLocations;
           };
+        # The browser tests' way in (e2e): the same locations under the public
+        # name, on loopback only, over TLS with the boot-time certificate, so a
+        # test sees https, the Secure cookies and the redirects production
+        # serves. The proxy headers say https whatever the listener.
+        virtualHosts."${vhostName}-e2e" = mkIf e2eOn {
+          serverName = cfg.e2e.hostname;
+          listen = [
+            {
+              addr = "127.0.0.1";
+              port = 443;
+              ssl = true;
+            }
+          ];
+          onlySSL = true;
+          sslCertificate = "${e2eTlsDir}/cert.pem";
+          sslCertificateKey = "${e2eTlsDir}/key.pem";
+          extraConfig = ''
+            client_max_body_size ${cfg.nginx.clientMaxBodySize};
+          '';
+          locations = odooLocations;
+        };
       }
     );
+
+    systemd.services.odoo-e2e-tls = mkIf e2eOn {
+      description = "A self-signed certificate for the browser tests' loopback listener";
+      wantedBy = [ "nginx.service" ];
+      before = [ "nginx.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        StateDirectory = "odoo-e2e-tls";
+        StateDirectoryMode = "0750";
+        Group = config.services.nginx.group;
+      };
+      script = ''
+        cd ${e2eTlsDir}
+        if [ ! -s cert.pem ] || ! ${pkgs.openssl}/bin/openssl x509 -in cert.pem -noout -checkend 86400 \
+          || ! ${pkgs.openssl}/bin/openssl x509 -in cert.pem -noout -ext subjectAltName | grep -qF "DNS:${cfg.e2e.hostname}"; then
+          ${pkgs.openssl}/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+            -subj "/CN=${cfg.e2e.hostname}" -addext "subjectAltName=DNS:${cfg.e2e.hostname}" \
+            -keyout key.pem -out cert.pem 2>/dev/null
+        fi
+        chgrp ${config.services.nginx.group} key.pem cert.pem
+        chmod 0640 key.pem cert.pem
+      '';
+    };
+
+    services.e2e.suites = mkIf e2eOn {
+      ${cfg.e2e.name} = {
+        inherit (cfg.e2e)
+          package
+          grep
+          schedule
+          block
+          environmentFile
+          metricsDir
+          ;
+        baseURL = "https://${cfg.e2e.hostname}";
+        resolve = [ "${cfg.e2e.hostname}=127.0.0.1" ];
+      };
+    };
   };
 }

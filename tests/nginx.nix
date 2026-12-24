@@ -10,13 +10,25 @@
 # systemd units, the synthesized odoo.conf, and above all the nginx front end,
 # including that socket mode forwards the correct client IP and public scheme.
 # Echoed headers are something a real Odoo cannot show and a stub cannot fake.
+# The socket node also runs the browser tests (services.odoo-nix.e2e) on their
+# timer: a suite that opens https://erp.example.test, a name the VM cannot
+# resolve, reaches the stub through the vhost's loopback TLS listener.
 # Also the journal side of the units: APP_SERVICE/APP_SITE and the stable
 # SyslogIdentifier on what reaches the journal, and nginx's JSON access log.
 {
   pkgs,
   odooModule,
+  # inputs.nix-devops.lib, for the browser tests' suite (lib.playwright)
+  base,
 }:
 let
+  e2eSuite = base.playwright.mkSuite {
+    inherit pkgs;
+    label = "odoo-nix";
+    name = "fixture";
+    workspace = ./fixtures/e2e-suite;
+  };
+
   # Stands in for the assembled Odoo. Reads http_interface/http_port out of the
   # generated conf so it binds wherever the module told Odoo to bind -- or the
   # unix socket in ODOO_NIX_HTTP_SOCKET, as the odoo_socket graft makes Odoo
@@ -95,7 +107,15 @@ in
         services.odoo-nix.nginx = {
           enable = true;
           socketPath = "/run/odoo/nginx.sock";
+          domain = "erp.example.test";
         };
+        services.odoo-nix.e2e = {
+          enable = true;
+          package = e2eSuite;
+          metricsDir = "/var/lib/e2e-metrics";
+        };
+        # Chromium, for the browser tests.
+        virtualisation.memorySize = pkgs.lib.mkForce 2048;
         services.odoo-nix.http.socketPath = "/run/odoo-http/http.sock";
         # A secret only root can read: odoo-init, running as the service
         # user, gets it through LoadCredential.
@@ -240,6 +260,17 @@ in
     # nothing listens on the network in socket mode: not nginx, not Odoo
     socket.fail("curl -sS --max-time 5 http://localhost/")
     socket.fail("ss -HltnO | grep -qE ':(80|8069)\\s'")
+
+    # ---- socket mode: the browser tests, through the loopback listener ----
+    # Loopback only: the TLS listener is on 127.0.0.1, nowhere else.
+    socket.succeed("ss -HltnO | grep -E '127\\.0\\.0\\.1:443\\s'")
+    socket.fail("ss -HltnO | grep -E '(0\\.0\\.0\\.0|\\*|\\[::\\]):443\\s'")
+    socket.succeed("systemctl list-timers --all --no-legend | grep -q e2e-odoo.timer")
+    socket.succeed("systemctl start e2e-odoo.service")
+    prom = socket.succeed("cat /var/lib/e2e-metrics/odoo.prom")
+    print(prom)
+    assert 'e2e_last_run_success{suite="odoo"} 1' in prom, prom
+    assert 'e2e_tests{suite="odoo",project="default",result="passed"} 2' in prom, prom
 
     # ---- tcp mode: untouched ----
     tcp.wait_for_open_port(80)

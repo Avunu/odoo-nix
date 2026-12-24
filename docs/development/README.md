@@ -53,7 +53,7 @@ On every entry the shell:
 - on btrfs, keeps a PostgreSQL data directory that does not exist yet off copy-on-write (see [Memory and disk](memory-and-disk.md));
 - refreshes the [editor integration](editors.md).
 
-The submodule checkout is `odoo-nix-sources enter`, from devops-nix's `lib.sources`. Its messages are `odoo-nix: …` lines on stderr.
+The submodule checkout is `odoo-nix-sources enter`, from nix-devops's `lib.sources`. Its messages are `odoo-nix: …` lines on stderr.
 
 ## A fresh clone
 
@@ -96,4 +96,5 @@ It exports `PC_TUI_ENABLED=0` and `DEVENV_IN_DIRENV_SHELL=true` first, so `deven
 - [Python dependencies and locks](locks.md)
 - [Editors and live reload](editors.md)
 - [Memory and disk](memory-and-disk.md)
+- [Browser tests](browser-tests.md)
 - [Upgrading odoo-nix](upgrading.md)

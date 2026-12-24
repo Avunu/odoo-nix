@@ -308,7 +308,7 @@ def checks(plan: Plan) -> list[Item]:
                 )
     if _on(modules, "ci") and shape == "project":
         for sub in facts["submodules"]:
-            if sub["branch"] != facts["series"]:
+            if not discover.on_series(sub, facts["series"]):
                 out.append(
                     _item(
                         ".gitmodules",

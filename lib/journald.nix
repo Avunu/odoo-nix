@@ -1,18 +1,18 @@
 # The odoo_journald package: odoo-nix's tree (lib/journald/odoo_journald,
-# who the tenant is and where Odoo is patched) with devops-nix's
+# who the tenant is and where Odoo is patched) with nix-devops's
 # journald core (_journald.py) and post-import hook (_hook.py) put beside it
-# (lib.journald.mkGraft; devops-nix docs/conventions.md, Journald
+# (lib.journald.mkGraft; nix-devops docs/conventions.md, Journald
 # enablement).
 #
 # lib/python.nix grafts it into every environment it builds, the production
-# one included: it is inert unless stderr is the journal (devops-nix
+# one included: it is inert unless stderr is the journal (nix-devops
 # docs/library.md, design rule 7 names the journald core as one of the things
 # that may reach production).
 #
 #   import ./lib/journald.nix { inherit pkgs base; }
 {
   pkgs,
-  # inputs.devops-nix.lib
+  # inputs.nix-devops.lib
   base,
 }:
 

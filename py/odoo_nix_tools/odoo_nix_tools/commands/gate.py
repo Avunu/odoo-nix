@@ -1,4 +1,4 @@
-"""``odoo-nix gate lint|test`` (DESIGN.md §6.1): the CI gates, one command each, that a
+"""``odoo-nix gate lint|test|e2e`` (DESIGN.md §6.1): the CI gates, one command each, that a
 developer runs the same way.
 
 ``gate lint`` runs in the lint shell (``nix develop --no-pure-eval .#odoo-nix-lint``; in CI
@@ -16,6 +16,15 @@ odoo-nix gate test``): ``modules`` (the installable addons less ``untested``),
 (``check-licenses``, ``check-dev-status``) and ``odoo-ls`` (under ``ide.odoo-ls``,
 ``odoo_ls_server --parse`` with the dev shell's ``odools.toml``: any error or warning in
 the addons fails; it runs with no tested addon too).
+
+``gate e2e`` runs in the dev shell too (``ODOO_NIX_CI=1 nix develop --no-pure-eval -c
+odoo-nix gate e2e``), under ``tests.e2e-suite``: the browser tests against the deployable
+build. ``modules`` (``modules.txt``, else the installable addons, and ``tests.e2e-modules``),
+``postgres`` (a throwaway cluster, in CI or not), ``build`` (``nix build`` of the project's
+``.#e2eServer`` and ``.#e2e`` into ``.odoo-nix/e2e/``), ``install`` (the modules into a new
+database), ``serve`` (Odoo on two free ports, with ``--dev=<tests.e2e-dev-mode>`` when set,
+until ``/web/health`` answers) and ``browser`` (the suite, ``E2E_MODE=ci``: annotations, the
+job summary's table, ``.odoo-nix/e2e/report/``).
 
 Every step runs (a step whose module is off is skipped, with the reason); the report
 (``--report``, default ``.odoo-nix/gate/<gate>.json``, ``schema/gate-report.schema.json``)
@@ -35,15 +44,18 @@ import contextlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol
 
 from standards_core.commands import Command, help_text
 from standards_core.common import repo
@@ -63,7 +75,7 @@ if TYPE_CHECKING:
     from standards_core.common.repoconfig import RepoConfig
     from standards_core.product import Product
 
-GATES = ("lint", "test")
+GATES = ("lint", "test", "e2e")
 PRECOMMIT_CONFIG = ".pre-commit-config.yaml"
 # The modules with a hook in the managed .pre-commit-config.yaml (data/manifest.d).
 PRECOMMIT_MODULES = (
@@ -90,8 +102,30 @@ ODOO_LS_LOG = ".odoo-nix/gate/odoo-ls.log"
 ODOO_LS_FAIL_SEVERITIES = (1, 2)
 STATUS = {CLEAN: "passed", DRIFT: "failed", INVALID: "invalid", ENVIRONMENT: "error"}
 
+# The e2e gate's files (gate e2e).
+E2E_DIR = ".odoo-nix/e2e"
+E2E_DB = "e2e"
+# The throwaway cluster's port: its socket is in a directory of its own, so any port will
+# do, and naming it keeps a PGPORT in the environment out of the way.
+E2E_PG_PORT = 5432
+E2E_HEALTH_PATH = "/web/health"
+E2E_HEALTH_TIMEOUT = 180.0
+
 # argv, cwd, env → exit code; FileNotFoundError when argv[0] does not exist.
 Runner = Callable[[Sequence[str], Path, Mapping[str, str]], int]
+
+
+class Process(Protocol):
+    def poll(self) -> int | None: ...
+    def terminate(self) -> None: ...
+    def wait(self, timeout: float | None = None) -> int: ...
+    def kill(self) -> None: ...
+
+
+# argv, cwd, env, log file → a process left running (the e2e gate's Odoo).
+Spawner = Callable[[Sequence[str], Path, Mapping[str, str], Path], Process]
+# url → whether it answers 2xx.
+Prober = Callable[[str], bool]
 
 
 @dataclass
@@ -119,6 +153,11 @@ class GateContext:
     # what one step leaves for the next (the tested addons, the database socket)
     state: dict[str, Any] = field(default_factory=dict)
     commands: list[list[str]] = field(default_factory=list)
+    spawn: Spawner | None = None
+    probe: Prober | None = None
+    # seconds to wait for the e2e server, and between two probes
+    health_timeout: float = E2E_HEALTH_TIMEOUT
+    health_interval: float = 1.0
 
     @property
     def root(self) -> Path:
@@ -263,7 +302,12 @@ def truthy(value: str | None) -> bool:
 def _postgres(ctx: GateContext) -> StepResult:
     if not truthy(ctx.env.get("ODOO_NIX_CI")):
         return StepResult("skipped", "outside CI: the dev shell's PostgreSQL")
-    data = ctx.root / TEST_DIR / "pg"
+    return _throwaway_postgres(ctx, ctx.root / TEST_DIR / "pg")
+
+
+def _throwaway_postgres(
+    ctx: GateContext, data: Path, port: int | None = None
+) -> StepResult:
     shutil.rmtree(data, ignore_errors=True)
     # Created empty, so that the NOCOW mark below lands on it before initdb writes into it.
     data.mkdir(parents=True, exist_ok=True)
@@ -298,6 +342,7 @@ def _postgres(ctx: GateContext) -> StepResult:
             " ".join(
                 [
                     f"-k {sock}",
+                    *([f"-p {port}"] if port is not None else []),
                     "-c listen_addresses=''",
                     "-c fsync=off",
                     "-c full_page_writes=off",
@@ -518,10 +563,238 @@ TEST = (
     Step("manifestoo", ("addon-manifest",), _manifestoo),
     Step("odoo-ls", ("ide",), _odoo_ls),
 )
+
+# --- e2e ----------------------------------------------------------------------------
+
+
+def e2e_cfg(cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """``tests.e2e-*``: the suite's directory ("" for none), the modules it needs as well,
+    and the server's ``--dev`` value."""
+    tests = cfg.get("tests") or {}
+    return {
+        "suite": str(tests.get("e2e-suite") or ""),
+        "modules": [str(m) for m in tests.get("e2e-modules") or []],
+        "dev-mode": str(tests.get("e2e-dev-mode") or ""),
+    }
+
+
+def e2e_modules(rc: RepoConfig) -> list[str]:
+    """What the e2e database gets: ``modules.txt``'s lines (what production installs)
+    when the project has one, else the tested addons; then ``tests.e2e-modules``."""
+    listed = rc.root / "modules.txt"
+    if listed.is_file():
+        names = [
+            line.split("#", 1)[0].strip() for line in listed.read_text().splitlines()
+        ]
+        base = [n for n in names if n]
+    else:
+        base = tested(rc)
+    out: list[str] = []
+    for name in [*base, *e2e_cfg(rc.cfg)["modules"]]:
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def _e2e_modules(ctx: GateContext) -> StepResult:
+    names = e2e_modules(ctx.rc)
+    ctx.state["modules"] = names
+    if not names:
+        return StepResult("skipped", "nothing to install")
+    return StepResult("passed", ", ".join(names))
+
+
+def _e2e_postgres(ctx: GateContext) -> StepResult:
+    return _throwaway_postgres(ctx, ctx.root / E2E_DIR / "pg", port=E2E_PG_PORT)
+
+
+def _e2e_build(ctx: GateContext) -> StepResult:
+    out = ctx.root / E2E_DIR
+    out.mkdir(parents=True, exist_ok=True)
+    return ctx.sh(
+        ["nix", "build", "--out-link", str(out / "server"), ".#e2eServer"],
+        ["nix", "build", "--out-link", str(out / "suite"), ".#e2e"],
+    )
+
+
+def _db_args(ctx: GateContext) -> list[str]:
+    sock = ctx.state["pg"][1]
+    data = ctx.root / E2E_DIR / "data"
+    return [
+        "-d",
+        E2E_DB,
+        "--db_host",
+        sock,
+        "--db_port",
+        str(E2E_PG_PORT),
+        "--db_user",
+        PG_USER,
+        "--data-dir",
+        str(data),
+    ]
+
+
+def _server(ctx: GateContext) -> str:
+    return str(ctx.root / E2E_DIR / "server" / "bin" / "odoo-e2e-server")
+
+
+def _e2e_install(ctx: GateContext) -> StepResult:
+    return ctx.sh(
+        [
+            _server(ctx),
+            *_db_args(ctx),
+            "-i",
+            ",".join(ctx.state["modules"]),
+            "--stop-after-init",
+            "--log-level=warn",
+            "--logfile",
+            str(ctx.root / E2E_DIR / "install.log"),
+        ],
+        label=f"the install (its log: {E2E_DIR}/install.log)",
+    )
+
+
+def free_port() -> int:
+    """A loopback port nothing listens on now."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def default_spawn(
+    argv: Sequence[str], cwd: Path, env: Mapping[str, str], log: Path
+) -> Process:
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "ab") as out:
+        return subprocess.Popen(
+            list(argv),
+            cwd=cwd,
+            env=dict(env),
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+
+def default_probe(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            return 200 <= response.status < 300
+    except (urllib.error.URLError, OSError):
+        return False
+
+
+def _e2e_serve(ctx: GateContext) -> StepResult:
+    http, gevent = free_port(), free_port()
+    log = ctx.root / E2E_DIR / "odoo.log"
+    log.unlink(missing_ok=True)
+    argv = [
+        _server(ctx),
+        *_db_args(ctx),
+        "--db-filter",
+        f"^{E2E_DB}$",
+        "--http-port",
+        str(http),
+        "--gevent-port",
+        str(gevent),
+    ]
+    dev = e2e_cfg(ctx.rc.cfg)["dev-mode"]
+    if dev:
+        argv.append(f"--dev={dev}")
+    ctx.commands.append(argv)
+    spawn = ctx.spawn or default_spawn
+    probe = ctx.probe or default_probe
+    try:
+        proc = spawn(argv, ctx.root, ctx.env, log)
+    except FileNotFoundError:
+        return StepResult(
+            "failed", f"{argv[0]} is not there", exit=ENVIRONMENT, internal=True
+        )
+    ctx.state["server"] = proc
+    url = f"http://127.0.0.1:{http}"
+    deadline = time.monotonic() + ctx.health_timeout
+    while time.monotonic() < deadline:
+        code = proc.poll()
+        if code is not None:
+            return StepResult(
+                "failed", f"Odoo exited {code} (its log: {E2E_DIR}/odoo.log)", exit=code
+            )
+        if probe(url + E2E_HEALTH_PATH):
+            ctx.state["url"] = url
+            return StepResult("passed", url + (f", --dev={dev}" if dev else ""))
+        time.sleep(ctx.health_interval)
+    return StepResult(
+        "failed",
+        f"{E2E_HEALTH_PATH} did not answer in {ctx.health_timeout:.0f}s"
+        f" (its log: {E2E_DIR}/odoo.log)",
+    )
+
+
+def _e2e_browser(ctx: GateContext) -> StepResult:
+    bin_dir = ctx.root / E2E_DIR / "suite" / "bin"
+    commands = sorted(bin_dir.glob("*-e2e")) if bin_dir.is_dir() else []
+    if len(commands) != 1:
+        return StepResult(
+            "failed",
+            f"{E2E_DIR}/suite/bin has no single <name>-e2e (.#e2e's command)",
+            exit=ENVIRONMENT,
+            internal=True,
+        )
+    report = ctx.root / E2E_DIR / "report"
+    shutil.rmtree(report, ignore_errors=True)
+    env = dict(ctx.env)
+    env.update(
+        {
+            "E2E_MODE": "ci",
+            "E2E_BASE_URL": ctx.state["url"],
+            "E2E_OUTPUT_DIR": str(report),
+            "E2E_WORK_DIR": str(ctx.root / E2E_DIR / "work"),
+        }
+    )
+    argv = [str(commands[0])]
+    ctx.commands.append(argv)
+    try:
+        code = ctx.run(argv, ctx.root, env)
+    except FileNotFoundError:
+        return StepResult(
+            "failed", f"{argv[0]} is not there", exit=ENVIRONMENT, internal=True
+        )
+    if code != 0:
+        return StepResult(
+            "failed",
+            f"the browser tests failed (exit {code}); the report and traces:"
+            f" {E2E_DIR}/report",
+            exit=code,
+        )
+    return StepResult("passed", f"the report: {E2E_DIR}/report")
+
+
+E2E = (
+    Step("modules", ("tests",), _e2e_modules),
+    Step("postgres", ("tests",), _e2e_postgres),
+    Step("build", ("tests",), _e2e_build),
+    Step("install", ("tests",), _e2e_install),
+    Step("serve", ("tests",), _e2e_serve),
+    Step("browser", ("tests",), _e2e_browser),
+)
+
+
+def _stop_server(ctx: GateContext) -> None:
+    proc = ctx.state.pop("server", None)
+    if proc is None or proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+
+
 # The test gate's steps that run with no tested addon: `modules` finds them, and
 # `odoo-ls` checks the code, not the tests.
 RUN_WITHOUT_TESTED = ("modules", "odoo-ls")
-STEPS: Mapping[str, tuple[Step, ...]] = {"lint": LINT, "test": TEST}
+STEPS: Mapping[str, tuple[Step, ...]] = {"lint": LINT, "test": TEST, "e2e": E2E}
 
 
 def _stop_postgres(ctx: GateContext) -> None:
@@ -548,6 +821,14 @@ def _skip_reason(ctx: GateContext, step: Step) -> str | None:
         and not ctx.state.get("modules")
     ):
         return NO_TESTED if ctx.on("tests") else "tests is off"
+    if ctx.gate == "e2e":
+        if not e2e_cfg(ctx.rc.cfg)["suite"]:
+            return "tests.e2e-suite is unset"
+        if step.name != "modules" and not ctx.state.get("modules"):
+            return "nothing to install"
+        # A step after one that failed has nothing to stand on.
+        if ctx.state.get("e2e-failed"):
+            return "an earlier step failed"
     return None
 
 
@@ -569,7 +850,10 @@ def run_steps(ctx: GateContext) -> list[tuple[Step, StepResult]]:
             result.seconds = round(time.monotonic() - started, 3)
             result.command = ctx.commands
             out.append((step, result))
+            if ctx.gate == "e2e" and result.status == "failed":
+                ctx.state["e2e-failed"] = True
     finally:
+        _stop_server(ctx)
         _stop_postgres(ctx)
     return out
 
@@ -682,6 +966,10 @@ def run_gate(
     expect_rev: str = "",
     fmt: str = "text",
     report: Path | None = None,
+    spawn: Spawner | None = None,
+    probe: Prober | None = None,
+    health_timeout: float = E2E_HEALTH_TIMEOUT,
+    health_interval: float = 1.0,
 ) -> int:
     env = dict(os.environ if env is None else env)
     root = rc.root
@@ -696,6 +984,10 @@ def run_gate(
         base=base,
         expect_rev=expect_rev,
         fmt=fmt,
+        spawn=spawn,
+        probe=probe,
+        health_timeout=health_timeout,
+        health_interval=health_interval,
     )
     results = run_steps(ctx)
     code = exit_code(results)
@@ -732,7 +1024,7 @@ def run(args: argparse.Namespace) -> int:
 def register(sub: argparse._SubParsersAction, product: Product) -> None:
     p = sub.add_parser(
         "gate",
-        help="run a CI gate: lint or test",
+        help="run a CI gate: lint, test or e2e",
         description=help_text(product, "gate", __doc__ or ""),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

@@ -13,14 +13,14 @@ commands:
     check         the lint gate's checks no hook makes: manifests, icons, submodules
     ci            the steps the workflows run (auto-merge, relock, release, bump, drift)
     config        print a resolved configuration value (lists one item per line)
-    gate          run a CI gate: lint or test
+    gate          run a CI gate: lint, test or e2e
     data-path     print the absolute path of a file shipped in the product's data
     pin-path      print a directory holding a flake.lock input, fetched and narHash-verified
     policy        the commit-msg hook and the pr-policy check
     profile       show the resolved profile, validate an org profile, list the built-ins
     ratchet       the coverage floor only rises
-    release       the release flows' steps: sync, unreleased, package (series); versions, overlay,
-                  production, rehearse (production)
+    release       the release flows' steps: sync, check, unreleased, package (series); versions,
+                  overlay, production (production); rehearse (both)
     repo          repository settings, rulesets, the scorecard, rollouts and the fleet
     sync          render, write or check the odoo-nix managed files of the checkout in the current
                   directory

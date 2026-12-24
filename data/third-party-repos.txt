@@ -1,0 +1,34 @@
+# Hand-maintained: the third-party addon repositories (beyond OCA) that the
+# catalog tracks, so `odoo module add <module>` and the scaffolder's picker can
+# resolve them like an OCA module.
+#
+# One repository per line, tab-separated:
+#
+#   <name>  <git url>
+#
+# <name> is the catalog's "repo" and the submodule's folder under modules/ (so
+# it need not match the repository's own name), and must not collide with an
+# OCA repo in oca-repos.txt. Each series' branch is fetched by name; a
+# repository without the branch is skipped for that series.
+#
+# After editing:  data/sync-oca-repos.sh && data/extract_manifests.py
+
+# ── Avunu: every *-addons repository ────────────────────────────────────────
+# Left out on purpose: shopfloor-app-addons (deprecated), avunu-odoo-addons
+# (archived) and siteprep-odoo-addons (private).
+ai-addons	https://github.com/Avunu/ai-addons.git
+edi-addons	https://github.com/Avunu/edi-addons.git
+fleet-addons	https://github.com/Avunu/fleet-addons.git
+mail-addons	https://github.com/Avunu/mail-addons.git
+payroll-addons	https://github.com/Avunu/payroll-addons.git
+repair-addons	https://github.com/Avunu/repair-addons.git
+server-auth-addons	https://github.com/Avunu/server-auth-addons.git
+server-tools-addons	https://github.com/Avunu/server-tools-addons.git
+timesheet-addons	https://github.com/Avunu/timesheet-addons.git
+vertical-auto-repair-addons	https://github.com/Avunu/vertical-auto-repair-addons.git
+web-addons	https://github.com/Avunu/web-addons.git
+
+# ── Others ──────────────────────────────────────────────────────────────────
+deltatech	https://github.com/dhongu/deltatech.git
+muk-it	https://github.com/muk-it/odoo-modules.git
+openworx	https://github.com/Openworx/odoo-addons.git

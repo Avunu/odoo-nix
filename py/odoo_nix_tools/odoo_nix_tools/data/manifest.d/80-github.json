@@ -33,6 +33,7 @@
         "ci.runs-on",
         "ci.test-timeout-minutes",
         "ci.submodule-app",
+        "ci.nix-cache",
         "ci.schedules"
       ]
     },
@@ -69,6 +70,14 @@
         "dependabot.auto-merge-policy",
         "dependabot.update-branches"
       ]
+    },
+    {
+      "path": ".github/workflows/port.yml",
+      "template": "github/workflows/port.yml.j2",
+      "strategy": "whole",
+      "module": "ports",
+      "header": "yaml",
+      "uses": ["ci.github-app", "repo-policy.merge-methods"]
     }
   ],
   "retire": [

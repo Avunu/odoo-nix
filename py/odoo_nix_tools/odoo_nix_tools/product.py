@@ -72,6 +72,7 @@ MODULES = (
     "dependabot",
     "ci",
     "repo-policy",
+    "ports",
     "readme",
     "icons",
 )
@@ -128,7 +129,6 @@ PRODUCT = Product(
         init_app="odoo-init",
         version_file="version.txt",
         tool_python="3.12",
-        base_input="devops-nix",
     ),
     pins=Pins(
         dir=".odoo-nix/pins",
@@ -150,9 +150,19 @@ PRODUCT = Product(
                 "releases": ("commits", "ci"),
                 # The required checks are the ci gates.
                 "repo-policy": ("ci",),
+                # port.yml is a ci caller, and a port is judged by the ci gates.
+                "ports": ("ci",),
             }
         ),
-        github_only=("dependabot", "ci", "repo-policy", "releases", "workflow-lint"),
+        github_only=(
+            "dependabot",
+            "ci",
+            "repo-policy",
+            "releases",
+            "workflow-lint",
+            "ports",
+        ),
+        core_optional=("ports",),
         app_only=("shape", "series", "untested"),
         required="dev-shell",
     ),
@@ -197,11 +207,12 @@ PRODUCT = Product(
         rollout_steps=(("nix", "run", "--no-pure-eval", ".#relock"),),
     ),
     ci=CiConfig(
-        gates=("pr-policy", "lint", "test"),
+        gates=("pr-policy", "lint", "test", "e2e"),
         check_context="ci / {gate}",
         contexts=(
             ("ci / lint", "ci.yml"),
             ("ci / test", "ci.yml"),
+            ("ci / e2e", "ci.yml"),
             ("ci / pr-policy", "pr-policy.yml"),
         ),
         labels=MappingProxyType(
@@ -221,6 +232,7 @@ PRODUCT = Product(
         decision_table=verdict.DECISION_TABLE,
         ci_workflow="ci.yml",
         nightly_workflow="",
+        port_unit_file="__manifest__.py",
     ),
     paths=Paths(
         never_write=frozenset(

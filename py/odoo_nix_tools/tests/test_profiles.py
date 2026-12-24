@@ -31,6 +31,10 @@ FROZEN = {
 }
 
 
+# The modules added since: the schema's defaults alone give them, off (`core_optional`).
+SHIPPED = [m for m in MODULES if m not in PRODUCT.modules.core_optional]
+
+
 class Frozen(unittest.TestCase):
     def test_every_builtin_is_frozen(self) -> None:
         self.assertEqual(
@@ -59,22 +63,28 @@ class Builtins(unittest.TestCase):
 
     def test_minimal_turns_on_the_dev_shell_only(self) -> None:
         doc = toml(PROFILES / "minimal.toml")
-        on = [m for m in MODULES if doc[m]["enable"]]
+        on = [m for m in SHIPPED if doc[m]["enable"]]
         self.assertEqual(on, ["dev-shell"])
         self.assertEqual(
-            set(doc) - {"schema", "name", "description", "org"}, set(MODULES)
+            set(doc) - {"schema", "name", "description", "org"}, set(SHIPPED)
         )
 
     def test_schema_defaults_equal_recommended(self) -> None:
         # So minimal resolves the same parameter values (DESIGN.md §4.3).
         defaults = schema.defaults(PRODUCT, schema.PROFILE)
         recommended = toml(PROFILES / "recommended@2.3.toml")
-        for module in MODULES:
+        for module in SHIPPED:
             for key, value in recommended[module].items():
                 if key in ("enable", "branching"):
                     continue
                 with self.subTest(key=f"{module}.{key}"):
                     self.assertEqual(defaults[module][key], value)
+
+    def test_a_module_added_since_is_off(self) -> None:
+        defaults = schema.defaults(PRODUCT, schema.PROFILE)
+        for module in PRODUCT.modules.core_optional:
+            with self.subTest(module):
+                self.assertFalse(defaults[module]["enable"])
 
     def test_releases_default_scheme_is_odoo_series(self) -> None:
         defaults = schema.defaults(PRODUCT, schema.PROFILE)
@@ -139,7 +149,14 @@ class Resolution(TempRepos):
         self.assertEqual(code, 0)
         lines = out.splitlines()
         self.assertTrue(lines[0].startswith("minimal "))
-        self.assertTrue(lines[1].startswith("recommended@2.3  (recommended)"))
+        try:  # standards-core's rolling channel (nix-devops > 1.13) lists families only
+            from standards_core.product import Renamed  # noqa: F401
+        except ImportError:
+            self.assertTrue(lines[1].startswith("recommended@2.3  (recommended)"))
+        else:
+            self.assertEqual(
+                [line.split()[0] for line in lines], ["minimal", "recommended"]
+            )
 
     def test_project_fixture_under_recommended(self) -> None:
         doc = self.show(self.fixture("standards-project"))

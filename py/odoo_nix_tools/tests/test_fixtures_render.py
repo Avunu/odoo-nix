@@ -34,6 +34,9 @@ WHOLE = {
     ".github/workflows/ci.yml",
     ".github/workflows/pr-policy.yml",
     ".github/workflows/deps.yml",
+    # ports
+    ".github/workflows/port.yml",
+    ".claude/skills/port/SKILL.md",
     # ide.agents
     "CLAUDE.md",
     ".claude/settings.json",
@@ -127,6 +130,7 @@ class Matrix(SyncCase):
             ("pr-policy.yml", "pr-policy"),
             ("release.yml", "release"),
             ("deps.yml", "deps"),
+            ("port.yml", "port"),
         ):
             with self.subTest(workflow=path):
                 doc = yaml.safe_load((root / ".github/workflows" / path).read_text())
@@ -155,10 +159,41 @@ class Matrix(SyncCase):
         self.assertNotIn("client-id", test["with"])
         self.assertEqual(
             test["secrets"],
-            {"SUBMODULE_PRIVATE_KEY": "${{ secrets.EXAMPLE_SUBMODULE_PRIVATE_KEY }}"},
+            {
+                "SUBMODULE_PRIVATE_KEY": "${{ secrets.EXAMPLE_SUBMODULE_PRIVATE_KEY }}",
+                "NIX_CACHE_URL": "${{ secrets.NIX_CACHE_URL }}",
+            },
         )
         self.assertNotIn(
             "EXAMPLE_CI_PRIVATE_KEY", (root / ".github/workflows/ci.yml").read_text()
+        )
+        # ci.nix-cache: the test gate reads the cache and asks for no OIDC token; the
+        # cache job, after the gates, pushes on the integration branch's push and schedule.
+        cache_in = {
+            "nix-cache": "${{ vars.NIX_CACHE_AUDIENCE && format('niks3:{0}', "
+            "vars.NIX_CACHE_AUDIENCE) || '' }}",
+            "nix-cache-key": "${{ vars.NIX_CACHE_KEY }}",
+        }
+        self.assertLessEqual(cache_in.items(), test["with"].items())
+        self.assertEqual(test["permissions"], {"contents": "read"})
+        cache = ci["jobs"]["cache"]
+        self.assertEqual(cache["needs"], ["lint", "test"])
+        self.assertEqual(
+            cache["if"],
+            "${{ github.event_name == 'push' || github.event_name == 'schedule' }}",
+        )
+        self.assertEqual(
+            cache["permissions"], {"contents": "read", "id-token": "write"}
+        )
+        self.assertIn("/odoo-cache.yml@", cache["uses"])
+        self.assertLessEqual(cache_in.items(), cache["with"].items())
+        self.assertEqual(cache["with"]["integration-branch"], "develop")
+        self.assertEqual(
+            cache["secrets"],
+            {
+                "SUBMODULE_PRIVATE_KEY": "${{ secrets.EXAMPLE_SUBMODULE_PRIVATE_KEY }}",
+                "NIX_CACHE_URL": "${{ secrets.NIX_CACHE_URL }}",
+            },
         )
         deps = yaml.safe_load((root / ".github/workflows/deps.yml").read_text())
         self.assertEqual(
@@ -166,6 +201,32 @@ class Matrix(SyncCase):
             {"APP_PRIVATE_KEY": "${{ secrets.EXAMPLE_CI_PRIVATE_KEY }}"},
         )
         self.assertNotIn("submodule-client-id", deps["jobs"]["deps"]["with"])
+
+    def test_ports(self) -> None:
+        root = self.synced("standards-addons", "example-org")
+        text = (root / ".github/workflows/port.yml").read_text()
+        doc = yaml.safe_load(text)
+        on = doc[True]
+        self.assertEqual(
+            on["pull_request"],
+            {"types": ["closed", "labeled"], "branches": ["develop"]},
+        )
+        self.assertEqual(on["workflow_run"]["branches"], ["port/**"])
+        for name in on["workflow_run"]["workflows"]:
+            caller = root / ".github/workflows" / f"{name}.yml"
+            self.assertEqual(yaml.safe_load(caller.read_text())["name"], name)
+        job = doc["jobs"]["port"]
+        self.assertEqual(job["with"]["client-id"], "${{ vars.EXAMPLE_CI_APP_ID }}")
+        self.assertEqual(job["with"]["merge-method"], "squash")
+        self.assertEqual(
+            job["with"]["pull-request"],
+            "${{ inputs.pull-request || github.event.pull_request.number || '' }}",
+        )
+        self.assertEqual(
+            job["secrets"], {"APP_PRIVATE_KEY": "${{ secrets.EXAMPLE_CI_PRIVATE_KEY }}"}
+        )
+        skill = (root / ".claude/skills/port/SKILL.md").read_text()
+        self.assertTrue(skill.startswith("---\nname: port\n"))
 
     def test_project_submodule_app(self) -> None:
         root = self.synced("standards-project", "example-org")
@@ -216,6 +277,10 @@ class Matrix(SyncCase):
         self.assertNotIn("client-id", deps["jobs"]["deps"]["with"])
         ci = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
         self.assertEqual(ci[True]["push"]["branches"], ["main"])
+        # No ci.nix-cache: no cache job, and the test gate passes no cache.
+        self.assertNotIn("cache", ci["jobs"])
+        self.assertNotIn("nix-cache", ci["jobs"]["test"]["with"])
+        self.assertNotIn("NIX_CACHE_URL", ci["jobs"]["test"].get("secrets", {}))
 
     def test_dependabot_branches_and_local_region(self) -> None:
         root = self.synced("standards-addons", "recommended")
