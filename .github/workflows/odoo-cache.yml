@@ -77,7 +77,7 @@ jobs:
       group: odoo-cache-${{ github.repository }}
       cancel-in-progress: true
     steps:
-      - uses: Avunu/nix-devops/.github/actions/clear-runner@208acf4fa41b777d737ecbf7960767fb1f272feb # nix-devops v1.23.0
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
 
       # A project's flake takes more than a GitHub-hosted runner has free: Nix clones each
       # submodule's full history itself (OCB's alone is many GiB), then builds the shell.
@@ -226,7 +226,7 @@ jobs:
           echo "audience=${CACHE#niks3:}" >> "$GITHUB_OUTPUT"
 
       # After the installer: the action appends to NIX_CONFIG for the steps after it.
-      - uses: Avunu/nix-devops/.github/actions/nix-cache@208acf4fa41b777d737ecbf7960767fb1f272feb # nix-devops v1.23.0
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ inputs.nix-cache-key }}
@@ -242,7 +242,7 @@ jobs:
           nix print-dev-env --no-pure-eval -L --profile "$RUNNER_TEMP/shell" > /dev/null
           readlink -f "$RUNNER_TEMP/shell" > "$RUNNER_TEMP/out-paths"
 
-      - uses: Avunu/nix-devops/.github/actions/nix-cache@208acf4fa41b777d737ecbf7960767fb1f272feb # nix-devops v1.23.0
+      - uses: Avunu/nix-devops/.github/actions/nix-cache@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
         with:
           push: ${{ runner.temp }}/out-paths
           url: ${{ secrets.NIX_CACHE_URL }}

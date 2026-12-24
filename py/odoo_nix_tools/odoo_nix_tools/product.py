@@ -72,6 +72,7 @@ MODULES = (
     "dependabot",
     "ci",
     "repo-policy",
+    "ports",
     "readme",
     "icons",
 )
@@ -149,9 +150,19 @@ PRODUCT = Product(
                 "releases": ("commits", "ci"),
                 # The required checks are the ci gates.
                 "repo-policy": ("ci",),
+                # port.yml is a ci caller, and a port is judged by the ci gates.
+                "ports": ("ci",),
             }
         ),
-        github_only=("dependabot", "ci", "repo-policy", "releases", "workflow-lint"),
+        github_only=(
+            "dependabot",
+            "ci",
+            "repo-policy",
+            "releases",
+            "workflow-lint",
+            "ports",
+        ),
+        core_optional=("ports",),
         app_only=("shape", "series", "untested"),
         required="dev-shell",
     ),
@@ -221,6 +232,7 @@ PRODUCT = Product(
         decision_table=verdict.DECISION_TABLE,
         ci_workflow="ci.yml",
         nightly_workflow="",
+        port_unit_file="__manifest__.py",
     ),
     paths=Paths(
         never_write=frozenset(

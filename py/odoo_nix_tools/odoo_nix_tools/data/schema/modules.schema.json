@@ -24,6 +24,7 @@
         "dependabot",
         "ci",
         "repo-policy",
+        "ports",
         "readme",
         "icons"
       ]
@@ -540,6 +541,17 @@
         "type": "object",
         "additionalProperties": false,
         "description": "Rulesets and repository settings, applied by `odoo-nix repo apply`.",
+        "properties": {
+          "enable": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "ports": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Carries each merged pull request to the next Odoo series (.github/workflows/port.yml, the port skill).",
         "properties": {
           "enable": {
             "type": "boolean",
