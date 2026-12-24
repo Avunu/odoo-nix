@@ -9,7 +9,7 @@ import unittest
 from typing import Any, ClassVar
 
 import yaml
-from odoo_nix_tools import policy, release, releaseplease
+from odoo_nix_tools import discover, policy, release, releaseplease
 from odoo_nix_tools.product import PRODUCT
 from standards_core.commands import policy as core_policy
 from standards_core.common import repo_policy
@@ -96,6 +96,24 @@ class Model(unittest.TestCase):
         self.assertEqual(
             sorted(self.rulesets(OFF)), ["* tags", "series branches (*.0)"]
         )
+
+
+class Submodules(unittest.TestCase):
+    def test_a_release_branch_follows_the_series(self) -> None:
+        ours = {"url": "https://github.com/Avunu/web-addons.git"}
+        oca = {"url": "https://github.com/OCA/web.git"}
+        for sub, branch, ok in (
+            (ours, "18.0", True),
+            (ours, "18.0-release", True),
+            (ours, "19.0-release", False),
+            (ours, None, False),
+            (oca, "18.0", True),
+            (oca, "18.0-release", False),
+        ):
+            with self.subTest(url=sub["url"], branch=branch):
+                self.assertEqual(
+                    discover.on_series({**sub, "branch": branch}, "18.0"), ok
+                )
 
 
 class Release(TempRepos):
