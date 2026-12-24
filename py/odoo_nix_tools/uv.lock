@@ -151,7 +151,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "standards-core", git = "https://github.com/Avunu/nix-devops?subdirectory=standards&rev=208acf4fa41b777d737ecbf7960767fb1f272feb" }]
+requires-dist = [{ name = "standards-core", git = "https://github.com/Avunu/nix-devops?subdirectory=standards&rev=bb1decd64bf49e7ea99f5c1df24d27b223ef7b91" }]
 
 [[package]]
 name = "packaging"
@@ -219,8 +219,8 @@ wheels = [
 
 [[package]]
 name = "standards-core"
-version = "1.23.0"
-source = { git = "https://github.com/Avunu/nix-devops?subdirectory=standards&rev=208acf4fa41b777d737ecbf7960767fb1f272feb#208acf4fa41b777d737ecbf7960767fb1f272feb" }
+version = "1.24.0"
+source = { git = "https://github.com/Avunu/nix-devops?subdirectory=standards&rev=bb1decd64bf49e7ea99f5c1df24d27b223ef7b91#bb1decd64bf49e7ea99f5c1df24d27b223ef7b91" }
 dependencies = [
     { name = "jinja2" },
     { name = "packaging" },
