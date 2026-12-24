@@ -37,6 +37,10 @@ jobs:
 # Merging it tags each released addon `<addon>-{{ series }}.x.y.z` and publishes its GitHub
 # release, which carries the addon's zip and wheel. An addon with no release yet gets one
 # for the version it has, at the head of {{ branches.integration }}.
+{% if branches.release %}
+# The release PR also renames each released addon's `migrations/next` to its version, and
+# the CI App then moves `{{ branches.release }}`, which projects follow, to the release.
+{% endif %}
 name: release
 on:
   push:
@@ -58,6 +62,9 @@ jobs:
     uses: {{ w.uses("odoo-release-please.yml") }}
     with:
       series-branch: {{ branches.integration | json_string }}
+{% if branches.release %}
+      release-branch: {{ branches.release | json_string }}
+{% endif %}
       runs-on: {{ cfg.ci["runs-on"] | yaml_json }}
       {{ "repackage: ${{ inputs.repackage || '' }}" }}
 {{ w.app_with() }}{{ w.app_secrets() -}}

@@ -223,6 +223,11 @@ class Synced(SyncCase):
         script.parent.mkdir(parents=True)
         script.write_text("")
 
+    def test_the_caller_names_the_branch(self) -> None:
+        self.series("release-branch = true")
+        self.assertEqual(self.caller()["release-branch"], "18.0-release")
+        self.assertNotIn("\n\n\n", self.read(".github/workflows/release.yml"))
+
     def test_off_by_default(self) -> None:
         self.series("")
         self.assertNotIn("release-branch", self.caller())
