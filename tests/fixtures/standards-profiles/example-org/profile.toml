@@ -85,6 +85,9 @@ enable = true
 release-bypass = "integration:123"
 required-approvals = 0
 
+[ports]
+enable = true
+
 [readme]
 enable = true
 addons-table = true
