@@ -50,7 +50,7 @@ OFF = (
     'profile = "./.standards-profile"\n=>profile = "./.standards-profile"\n\n'
     + "".join(
         f"[tool.odoo-nix.{m}]\nenable = false\n\n"
-        for m in ("ci", "releases", "repo-policy")
+        for m in ("ci", "releases", "repo-policy", "ports")
     )
 )
 

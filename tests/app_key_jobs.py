@@ -50,6 +50,9 @@ runs its CLI, for the key jobs' patch checks.
   before the token. overlay, which runs the front end's build, holds no key. production
   refuses a tag that is not on the integration branch before it mints the token, and
   versions commits only the paths the tool edited.
+- odoo-port.yml: port and status hold the key on ubuntu-latest and run none of the
+  repository's code; port cherry-picks a merged pull request of this repository, never a
+  fork's on its own, and status checks out the default branch, never the port.
 - Dependabot holds the github-actions and uv (py/odoo_nix_tools) bumps for review.
 """
 
@@ -78,6 +81,7 @@ HARDENED = {
     "odoo-release-please.yml": {"release-please", "sync", "upload", "release-branch"},
     "odoo-release-production.yml": {"release-please", "versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
+    "odoo-port.yml": {"port", "status"},
 }
 # The jobs that install odoo-nix-tools (upload runs gh alone).
 INSTALLERS = {
@@ -85,6 +89,7 @@ INSTALLERS = {
     "odoo-release-please.yml": {"release-please", "sync", "release-branch"},
     "odoo-release-production.yml": {"versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
+    "odoo-port.yml": {"port", "status"},
 }
 # Run the repository's code; fetch private submodules with the read-only App only.
 SUBMODULE = {
@@ -346,6 +351,22 @@ for wf, names in HARDENED.items():
                 ), (wf, name, line)
 
 # 3. relock-plan, relock-push and automerge.
+# Ports: a fork's merged pull request starts no job that holds the key, and what a port's
+# checks finishing starts reads the default branch.
+port_wf = load("odoo-port.yml")["jobs"]
+assert (
+    "github.event.pull_request.head.repo.full_name == github.repository"
+    in port_wf["port"]["if"]
+), port_wf["port"]["if"]
+refs = [
+    s["with"]["ref"]
+    for s in port_wf["status"]["steps"]
+    if "actions/checkout" in uses(s)
+]
+assert refs == ["${{ github.event.repository.default_branch }}"], refs
+port_template = (TEMPLATES / "port.yml.j2").read_text()
+assert "\n  pull_request_target" not in port_template, "port.yml.j2"
+
 deps = load("odoo-deps.yml")
 plan, push, auto = (
     deps["jobs"][n] for n in ("relock-plan", "relock-push", "automerge")
