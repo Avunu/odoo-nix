@@ -377,6 +377,11 @@
               "pattern": "^[A-Za-z0-9_]+$"
             },
             "description": "Under branching = \"production\": the addons the production branch does not carry (a demo-data addon): removed from each release's tree and from modules.txt, and a commit that touches only them makes no release (release-please's exclude-paths)."
+          },
+          "release-branch": {
+            "type": "boolean",
+            "default": false,
+            "description": "Under branching = \"series\" (addon repositories): a <series>-release branch (18.0-release) that only a release moves, for projects to follow. The release PR then also renames each released addon's migrations/next to its version."
           }
         }
       },
