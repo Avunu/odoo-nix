@@ -141,24 +141,26 @@ These are names, never values, as for the Apps. With `audience` and `url` named,
 
 GitHub checks the permissions every job of a called workflow asks for when the run starts, whatever its `if:` says. A job of `odoo-test.yml` that asked for `id-token: write` would therefore break every caller that does not grant it. That is why the push lives in `odoo-cache.yml`, which only a caller with a cache calls. A caller you write by hand passes the same inputs and secret, and grants `id-token: write` on the job that calls `odoo-cache.yml` and on no other.
 
-The URL in the secret is enough for CI. For developers' machines, commit both the project's cache and odoo-nix's layer cache, which holds what every project builds on (odoo-ls, the CLI and the Odoo Python builds), in the flake's `nixConfig`. `avc cache show <client> --layers odoo-nix` prints the block:
+The URL in the secret is enough for CI. For developers' machines, commit the project's cache and the two layers' in the flake's `nixConfig`: odoo-nix's, which holds what every project builds on (odoo-ls, the CLI and the Odoo Python builds), and nix-devops's. `avc cache show <client> --layers odoo-nix,nix-devops` prints the block:
 
 ```nix
 nixConfig = {
   extra-substituters = [
     "https://devenv.cachix.org"
     "https://cache.<domain>/<the project's path>"
-    "https://cache.<domain>/<odoo-nix's path>"
+    "https://cache.avunu.io/odoo-nix"
+    "https://cache.avunu.io/nix-devops"
   ];
   extra-trusted-public-keys = [
     "devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw="
     "<client>-1:<key>"
-    "odoo-nix-1:<key>"
+    "odoo-nix-1:WTRUJiAGsQUDQiq7fO01e69NXowa6Wk2kdkUeTD1Zjw="
+    "nix-devops-1:yB/UIHsKLQXLTkDUo+pIbsDj1R9gpKsjqVpR7ZHu1gE="
   ];
 };
 ```
 
-Nix asks each developer once whether to trust these settings. The URLs are read credentials, so a cache's path is only as private as the least private repository that commits it. That is fine for odoo-nix's layer, which holds only builds of public sources, but a public repository should not commit a client's URL.
+Nix asks each developer once whether to trust these settings. The project's URL is its read credential, so it is only as private as the least private repository that commits it, and a public repository never commits it. The two layers' caches are public.
 
 A self-hosted runner's Nix uses a substituter that the flake or `NIX_CONFIG` names only for a trusted user, or when the daemon lists the cache in `trusted-substituters`. On NixOS, set `nix.settings.trusted-users` to include the runner's user, or put the cache's full URL (`https://cache.<domain>/<path>`) in `nix.settings.trusted-substituters` and its key in `trusted-public-keys`: Nix compares the whole URL, so the hostname alone trusts nothing. A GitHub-hosted runner's Nix already trusts its user.
 
