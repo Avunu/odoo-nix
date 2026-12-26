@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.8.2](https://github.com/Avunu/odoo-nix/compare/v3.8.1...v3.8.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** bump the nix group with 2 updates ([#262](https://github.com/Avunu/odoo-nix/issues/262)) ([24c50ad](https://github.com/Avunu/odoo-nix/commit/24c50ad956830e5a83bdc866fa2a089c7bad6ae8))
+* **nixos:** match /web/static/ as a prefix, not an unanchored regex ([#271](https://github.com/Avunu/odoo-nix/issues/271)) ([b7db3c4](https://github.com/Avunu/odoo-nix/commit/b7db3c4b3003fb7c692fde3a065b1610421409ef))
+
 ## [3.8.1](https://github.com/Avunu/odoo-nix/compare/v3.8.0...v3.8.1) (2026-12-24)
 
 
