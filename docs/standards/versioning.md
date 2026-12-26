@@ -71,7 +71,7 @@ An addon with no release on its series yet (every addon when a repository adopts
 
 **Installing a release without git.** Download the zip from the release, unpack it into a directory on the server's `addons_path`, and install or update the module (`-i`/`-u <addon>`, or Apps → Update Apps List). To update, replace the directory with the new release's and run `-u <addon>`. A uv or pip project can take the wheel instead: `uv add "odoo-addon-web_theme_carbon @ https://github.com/Avunu/web-addons/releases/download/web_theme_carbon-18.0.1.0.2/odoo_addon_web_theme_carbon-18.0.1.0.2-py3-none-any.whl"`. Its OCA dependencies are separate packages either way: the zip carries this addon alone.
 
-**Built front ends.** An addon whose front end is compiled, not tracked (`static/dist/`), names its source directory in `releases.build`, and the package step runs `npm ci` and `npm run build` there before packing; what the build writes under the addon goes into the zip and the wheel, `node_modules` and caches never do:
+**Built front ends.** An addon whose front end is compiled, not tracked (`static/dist/`), names its source directory in `releases.build`, and the package step runs its frozen install and `build` script there before packing (pnpm for a `pnpm-lock.yaml`, npm otherwise); what the build writes under the addon goes into the zip and the wheel, `node_modules` and caches never do:
 
 ```toml
 [tool.odoo-nix.releases]

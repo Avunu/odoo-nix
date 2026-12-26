@@ -11,7 +11,7 @@ name: odoo-release-production
 #    version to `<series>.X.Y.Z` and renames migrations/next/ to that version, so merging the PR puts both on
 #    main;
 # 3. overlay: for a release the run made, `odoo-nix release overlay` builds the front ends `releases.build`
-#    names (npm ci and npm run build) from the tag, with no token, and hands the built files over as an
+#    names (its frozen install and build script) from the tag, with no token, and hands the built files over as an
 #    artifact (main does not track them);
 # 4. production: checks the release, then `odoo-nix release production build` makes ONE commit from the tag's
 #    tree (the addons `leave-out` names taken out, the built files added), whose parent is production's last,
@@ -281,7 +281,7 @@ jobs:
           project: py/odoo_nix_tools
           git-sources: Avunu/nix-devops
 
-      # npm ci and npm run build in each directory releases.build names; the files they write under the
+      # The frozen install and the build script in each directory releases.build names; the files they write under the
       # addon, which git does not track (static/dist), are copied to OUT at their repository paths.
       - id: overlay
         name: odoo-nix release overlay

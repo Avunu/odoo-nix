@@ -1,5 +1,5 @@
 # The checkout's locked standards tools (py/odoo_nix_tools/DESIGN.md §5.3):
-# tools/uv.lock (uv2nix), package-lock.json (importNpmLock), and coverage from
+# tools/uv.lock (uv2nix), pnpm-lock.yaml (lib.node's pnpm install), and coverage from
 # the same lock built for Odoo's interpreter. The Python set is assembled the way
 # lib/python.nix assembles the Odoo one, so the tools get the same package fixes
 # and the same stale-lock guard.
@@ -8,12 +8,12 @@
 #   coverage     the lock's coverage built for `odooPython`, with
 #                passthru.pythonModule (lib/raw-odoo.nix's hook), null without
 #                a lock or without coverage in it
-#   nodeModules  package-lock.json's node_modules (its /node_modules), null
-#                without a package-lock.json
+#   nodeModules  pnpm-lock.yaml's node_modules (its /node_modules), null
+#                without a pnpm-lock.yaml
 #   prek         the lock's prek (bin/prek) when it pins one, else nixpkgs'
 #
 # `workspaceRoot` is read only at tools/{pyproject.toml,uv.lock} and
-# {package.json,package-lock.json}: a checkout, or any directory holding them
+# {package.json,pnpm-lock.yaml}: a checkout, or any directory holding them
 # (the standards-prek-* checks pass a fixture's lock directory).
 {
   pkgs,
@@ -22,6 +22,8 @@
   uv2nix,
   pyproject-nix,
   pyproject-build-systems,
+  # pnpm2nix-nzbr's source (odoo-nix's `pnpm2nix` input).
+  pnpm2nix,
   workspaceRoot,
   # The tools' interpreter (series data's default_language_version).
   toolsPython ? pkgs.python312,
@@ -97,13 +99,21 @@ let
     else
       null;
 
-  hasNpmLock = builtins.pathExists (workspaceRoot + "/package-lock.json");
-  npmRoot = lib.fileset.toSource {
-    root = workspaceRoot;
-    fileset = lib.fileset.unions [
-      (workspaceRoot + "/package.json")
-      (workspaceRoot + "/package-lock.json")
-    ];
+  # The checkout's root as a target of lib.node, over the two files and pnpm's
+  # settings alone, so nothing else in the checkout is read.
+  hasPnpmLock = builtins.pathExists (workspaceRoot + "/pnpm-lock.yaml");
+  nodeTarget = base.node.detect {
+    label = "odoo-nix";
+    key = "tools";
+    src = lib.fileset.toSource {
+      root = workspaceRoot;
+      fileset = lib.fileset.unions [
+        (workspaceRoot + "/package.json")
+        (workspaceRoot + "/pnpm-lock.yaml")
+        (lib.fileset.maybeMissing (workspaceRoot + "/pnpm-workspace.yaml"))
+        (lib.fileset.maybeMissing (workspaceRoot + "/.npmrc"))
+      ];
+    };
   };
 
   # Whether the lock pins a package (its root's dependencies name it).
@@ -126,7 +136,14 @@ in
     else
       null;
   nodeModules =
-    if hasNpmLock then pkgs.importNpmLock.buildNodeModules { inherit nodejs npmRoot; } else null;
+    if hasPnpmLock then
+      base.node.modules {
+        inherit pkgs nodejs pnpm2nix;
+        label = "odoo-nix";
+        target = nodeTarget;
+      }
+    else
+      null;
   prek =
     if locks "prek" then
       pkgs.runCommand "prek-${toolsSet.prek.version or "locked"}" { meta.mainProgram = "prek"; } ''

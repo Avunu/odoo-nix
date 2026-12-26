@@ -237,6 +237,7 @@ class Rendered(SyncCase):
         self.assertTrue(regex.search("custom/fixture_legacy/__manifest__.py"))
         self.assertTrue(regex.search("tools/uv.lock"))
         self.assertTrue(regex.search("package-lock.json"))
+        self.assertTrue(regex.search("pnpm-lock.yaml"))
         self.assertFalse(regex.search(".github/workflows/ci.yml"))
         self.assertFalse(regex.search("custom/fixture_sale/models/sale_order.py"))
         # The locks alternative is last and the local region sits before it.

@@ -316,9 +316,31 @@ def _run(argv: Sequence[str], cwd: Path, env: Mapping[str, str] | None = None) -
         raise EnvError(f"{' '.join(argv)} exited {e.returncode}") from e
 
 
+def _pnpm(where: Path) -> list[str]:
+    """pnpm: the shell's, else (a runner has node, not pnpm) the version ``package.json``
+    names, through npm."""
+    if found := shutil.which("pnpm"):
+        return [found]
+    npm = shutil.which("npm")
+    if npm is None:
+        raise EnvError("pnpm is not on PATH: run in the dev shell (`nix develop`)")
+    package = json.loads((where / "package.json").read_text())
+    pinned = package.get("devEngines", {}).get("packageManager", {})
+    declared = str(package.get("packageManager", "")).split("+")[0]
+    if pinned.get("name") == "pnpm" and pinned.get("version"):
+        declared = f"pnpm@{pinned['version']}"
+    if not declared.startswith("pnpm@"):
+        raise ConfigError(
+            f"{where.name}/package.json names no pnpm version: set"
+            " devEngines.packageManager"
+        )
+    return [npm, "exec", "--yes", "--", declared]
+
+
 def build_frontend(root: Path, addon_path: str, build_dir: str) -> None:
-    """``npm ci`` and ``npm run build`` in ``<addon>/<build_dir>``: the front end whose
-    output the addon serves but git does not track (``static/dist``)."""
+    """The frozen install and the ``build`` script in ``<addon>/<build_dir>``, with pnpm or,
+    for a ``package-lock.json`` or no lock, npm: the front end whose output the addon
+    serves but git does not track (``static/dist``)."""
     where = (root / addon_path / build_dir).resolve()
     if not where.is_relative_to((root / addon_path).resolve()):
         raise ConfigError(f"releases.build: {build_dir!r} is outside {addon_path}")
@@ -326,6 +348,11 @@ def build_frontend(root: Path, addon_path: str, build_dir: str) -> None:
         raise ConfigError(
             f"releases.build: {addon_path}/{build_dir} has no package.json"
         )
+    if (where / "pnpm-lock.yaml").is_file():
+        pnpm = _pnpm(where)
+        _run([*pnpm, "install", "--frozen-lockfile"], where)
+        _run([*pnpm, "run", "build"], where)
+        return
     npm = shutil.which("npm")
     if npm is None:
         raise EnvError("npm is not on PATH: run in the dev shell (`nix develop`)")

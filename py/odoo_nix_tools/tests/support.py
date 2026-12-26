@@ -59,7 +59,7 @@ BUILTIN_PROFILES = ("minimal", "recommended", "recommended@2.3")
 ORG_PROFILES = "tests/fixtures/standards-profiles"
 LOCKS = "tests/fixtures/standards-locks"
 # What a lock directory holds beside the manifests the locks were made from.
-LOCK_FILES = ("tools/uv.lock", "package-lock.json")
+LOCK_FILES = ("tools/uv.lock", "pnpm-lock.yaml")
 IN_REPO_PROFILE = ".standards-profile"
 
 

@@ -1,5 +1,5 @@
 {
-  "$comment": "js-xml (DESIGN.md §3.1): the locked prettier and eslint (package.json, json-merge, and package-lock.json) and OCA's configs for the series.",
+  "$comment": "js-xml (DESIGN.md §3.1): the locked prettier and eslint (package.json, json-merge, and pnpm-lock.yaml) and OCA's configs for the series.",
   "entries": [
     {
       "path": "package.json",
@@ -8,11 +8,11 @@
       "module": "js-xml"
     },
     {
-      "path": "package-lock.json",
+      "path": "pnpm-lock.yaml",
       "strategy": "seed",
-      "handler": "node-npm-lock",
+      "handler": "node-pnpm-lock",
       "module": "js-xml",
-      "command": "npm install --package-lock-only --ignore-scripts --no-audit --no-fund",
+      "command": "pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile",
       "relock_when": ["package.json"]
     },
     {
@@ -42,6 +42,11 @@
         "prettier.config.{js,mjs}"
       ],
       "rule": "another prettier or eslint config: js-xml writes prettier.config.cjs and eslint.config.cjs",
+      "module": "js-xml"
+    },
+    {
+      "paths": ["package-lock.json"],
+      "rule": "npm's lock of the locked prettier and eslint, which pnpm-lock.yaml replaces",
       "module": "js-xml"
     }
   ]

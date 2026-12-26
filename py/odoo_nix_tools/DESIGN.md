@@ -32,7 +32,7 @@ to `py/odoo_nix_tools/odoo_nix_tools/` when they name Python or `data/`, else to
 | Topic | Decision (source) |
 |---|---|
 | Rules | OCA-aligned, per series, from `data/series/<series>.json`; every deviation is applied in code and listed in `series.DEVIATIONS` (§3.0) |
-| Tools | **Locked**: `tools/pyproject.toml` + `tools/uv.lock` built by Nix (uv2nix) and linked as `tools/.venv`; root `package.json` + `package-lock.json` built by Nix (`importNpmLock`) and linked as `node_modules`; every hook `language: system`; editor, shell and CI run the same binaries; Dependabot never moves them (user decision, plan B3) |
+| Tools | **Locked**: `tools/pyproject.toml` + `tools/uv.lock` built by Nix (uv2nix) and linked as `tools/.venv`; root `package.json` + `pnpm-lock.yaml` built by Nix (`lib.node.modules`) and linked as `node_modules`; every hook `language: system`; editor, shell and CI run the same binaries; Dependabot never moves them (user decision, plan B3) |
 | READMEs | Markdown `README.md` per addon; `oca-gen-addon-readme` is never rendered (plan "Decisions") |
 | Editor | Pylance and ty off, Odoo LS on; `Odoo.serverConfigPath` is forbidden and never seeded (`bd59032`) |
 | Config file | `[tool.odoo-nix]` lives in odoo-nix's own uv project file: root `pyproject.toml` in a project, `nix/pyproject.toml` in addons mode. Addon repositories have no root `pyproject.toml` (verified: none of the 10 has one) |
@@ -318,7 +318,7 @@ PRODUCT = Product(
     pins=Pins(
         dir=".odoo-nix/pins",
         engine_pinned={},
-        lock_paths=("tools/uv.lock", "package-lock.json"),
+        lock_paths=("tools/uv.lock", "pnpm-lock.yaml"),
         managed_inputs=lambda ctx: (
             ("odoo-nix",) + (("standards-profile",) if ctx.profile_input else ())
         ),
@@ -558,7 +558,7 @@ other than the series.
   release-please with the App token, then `odoo-nix release sync` on the release PR's branch (commit and push
   with the App token), then `odoo-nix release package` per release in `nix develop` and `gh release upload`.
 - **Packages** (`releaseplease.package`): the tracked files (`git ls-files`) and, with `releases.build.<addon>`
-  set, what `npm ci && npm run build` in that directory leaves under the addon, minus `node_modules` and caches,
+  set, what the frozen install and `build` script in that directory leave under the addon, minus `node_modules` and caches,
   staged outside git. The zip (`<addon>-<version>.zip`) has the addon directory at its root and fixed member
   times; the wheel is whool's, built from the staged tree (`WHOOL_POST_VERSION_STRATEGY_OVERRIDE=none`, and no
   git, so whool takes the whole tree).
@@ -768,7 +768,7 @@ No `phase_a_after`, `post_write` or `phase_b_after`: managed JSON is written in 
 `required_tools = ("uv", "npm")`: `odoo-init` carries `pkgs.uv` and `pkgs.nodejs` on its `runtimeInputs` (§5.1;
 today it has uv only, `lib/init.nix:47-52`), and the dev shell has `uv` and `cfg.nodejs`, so phase B never re-enters
 the full dev shell (which would build the Odoo environment and, in a project, need the submodules). The lock format
-does not depend on the node version (`npm install --package-lock-only` writes `lockfileVersion: 3` from npm 7 on).
+does not depend on the node version (pnpm 9 and later write `lockfileVersion: '9.0'`).
 
 ### 2.6 First opt-in (`checks.FIRST_OPT_IN`)
 
@@ -905,7 +905,7 @@ def effective(series: str, cfg: Mapping, facts: Facts) -> SeriesData: ...
 | `pylint-dedupe` | always | duplicate messages in the `.pylintrc*` enable lists are written once, first occurrence kept |
 | `required-author` | `addon-manifest.author == ""` | `manifest-required-authors` is not written and `manifest-required-author` leaves both enable lists (pylint-odoo would otherwise require OCA's default author) |
 | `system-language` | always | every hook is `language: system` (or `fail`); `additional_dependencies`, `rev`, `default_language_version` dropped; `entry` is the locked executable (§3.3); every other key (`pass_filenames: false` of `oca-fix-manifest-website` and `whool-init`, `always_run`, `files`) is kept from the data |
-| `locks-excluded` | always | top-level exclude gains `(^\|/)(uv\|flake)\.lock$\|(^\|/)package-lock\.json$` |
+| `locks-excluded` | always | top-level exclude gains `(^\|/)(uv\|flake)\.lock$\|(^\|/)(package-lock\.json\|pnpm-lock\.yaml)$` |
 | `odoo-nix-pins` | always | `manifestoo`, `checklog-odoo`, `coverage` (null in OCA data) and `prek` come from `data/tool-pins.json` |
 | `node-runtime` | 19.0, 20.0 | the shell's node is the preset's (`nodejs_24`), not OCA's `default_language_version.node` (`22.9.0`/`22.23.2`); 18.0 matches (`nodejs_22`) |
 
@@ -926,7 +926,7 @@ profile. Strategies are core §5. Every entry lives in `data/manifest.d/<nn>-<ar
 | *(tools project)* | P, A | — | `tools/pyproject.toml` (toml-merge `tools-pyproject`) and `tools/uv.lock` (`uv-lock`, `relock_when: ["tools/pyproject.toml"]`, no `floors`), both with `module: TOOLS_MODULES` = every module that puts a tool in it: `python-lint`, `pylint-odoo`, `addon-manifest`, `hygiene`, `tests`, `packaging`, `icons`, and the pre-commit modules that need `prek` (`js-xml`, `workflow-lint`, `shell-lint`, `nix-lint`, `commits`). With `python-lint` off and `tests` on, the lock and `tools/.venv/bin/coverage` still exist | — | `tools.*`, `data/tool-pins.json` |
 | **pylint-odoo** | P, A | on / on | `.pylintrc`, `.pylintrc-mandatory` (whole, `ini`); tools group `pylint-odoo` | `optional-run` (true: the `--exit-zero` hook on `.pylintrc`) | `pylint.sections`, `pylint.messages`, `pylint.odoolint`; `tools.{pylint-odoo, odoo-pre-commit-hooks}` |
 | **addon-manifest** | P, A | on / on | no file; tools group `addon-manifest` | `author` "", `licenses-allowed` [] (→ `org.license`, else OCA's `license-allowed`), `website` "" | `pylint.odoolint` (`manifest-required-authors`, `license-allowed`, `valid-odoo-versions` = series); `tools.{maintainer-tools, manifestoo}` |
-| **js-xml** | P, A | on / on | `package.json` (json-merge `package-json`); `package-lock.json` (`npm-lock`, `relock_when: ["package.json"]`); `prettier.config.cjs`, `eslint.config.cjs` (whole, `js`) | `exclude` [] (path prefixes, e.g. `carbon_ui/frontend/`, `static/dist/`) | `files["prettier.config.cjs"]`, `files["eslint.config.cjs"]` (rules, globals), `eslint_esm_globs`; npm `tools` |
+| **js-xml** | P, A | on / on | `package.json` (json-merge `package-json`); `pnpm-lock.yaml` (`node-pnpm-lock`, `relock_when: ["package.json"]`); `prettier.config.cjs`, `eslint.config.cjs` (whole, `js`) | `exclude` [] (path prefixes, e.g. `carbon_ui/frontend/`, `static/dist/`) | `files["prettier.config.cjs"]`, `files["eslint.config.cjs"]` (rules, globals), `eslint_esm_globs`; npm `tools` |
 | **ide** | P, A | **off** / on | `.vscode/settings.json`, `.vscode/extensions.json` (jsonc-merge) | — | none (`data/ide/vscode.json`) |
 | **tests** | P, A | on / on | tools group `tests` (`[tool.coverage.*]` and the coverage/checklog pins); `checklog-odoo.cfg` (seed) | `initial-floor` 0, `goal` 80 (shown, never a gate), `checklog` true | `reference_files["checklog-odoo.cfg"]` |
 | **workflow-lint** (GH) | P, A | on / on | `.github/zizmor.yml` (whole, `yaml`) | — | — |
@@ -972,7 +972,7 @@ neither overrides `releases`), so inert-with-notice is required rather than an e
 - **`.envrc`** (`templates/envrc.j2`):
   ```sh
   # odoo-nix:managed — generated by odoo-nix (`odoo-init --sync`); edit only inside the odoo-nix:local region.
-  watch_file {{ config_file }} {{ lock_dir ~ "/uv.lock" if lock_dir != "." else "uv.lock" }} {{ "modules.txt" if shape == "project" else ".odoo-series" }} tools/pyproject.toml tools/uv.lock package.json package-lock.json
+  watch_file {{ config_file }} {{ lock_dir ~ "/uv.lock" if lock_dir != "." else "uv.lock" }} {{ "modules.txt" if shape == "project" else ".odoo-series" }} tools/pyproject.toml tools/uv.lock package.json pnpm-lock.yaml
   {% if shape == "project" %}<the bootstrap `if` block of templates/project/.envrc, verbatim>{% endif %}
   # odoo-nix:local-begin envrc
   # odoo-nix:local-end envrc
@@ -1232,7 +1232,7 @@ Rules:
    `oca-checks-odoo-module`, `oca-checks-po`, `pylint_odoo` → `pylint-odoo` (`pylint_odoo` with `.pylintrc` only
    when `optional-run`); `prettier`, `eslint` → `js-xml`; pre-commit-hooks ids → `hygiene`; `ruff`/`ruff-check`,
    `ruff-format` → `python-lint`.
-3. `entry`: a `tool` from `tools/uv.lock` → `tools/.venv/bin/<entry>`; from `package-lock.json` →
+3. `entry`: a `tool` from `tools/uv.lock` → `tools/.venv/bin/<entry>`; from `pnpm-lock.yaml` →
    `node_modules/.bin/<entry>`; a Nix tool → `tools/.bin/<entry>` (rule 5); `fail` hooks keep their message.
    Relative paths resolve from the repository root, where prek runs hooks, so a hook works from any client that
    has the links (shell entry, or the lint shell, creates them, §5.2), including a commit from VS Code or another
@@ -1273,7 +1273,7 @@ Rendered for edi-addons (18.0, Avunu), abridged:
 
 ```yaml
 # odoo-nix:managed — generated by odoo-nix (`odoo-init --sync`); edit only inside the odoo-nix:local region.
-# Every hook runs a locked tool: tools/.venv (tools/uv.lock), node_modules (package-lock.json) or
+# Every hook runs a locked tool: tools/.venv (tools/uv.lock), node_modules (pnpm-lock.yaml) or
 # tools/.bin (the engine's Nix tools). Shell entry runs `prek install -c .pre-commit-config.yaml`;
 # CI runs `odoo-nix gate lint`.
 exclude: |
@@ -1301,7 +1301,7 @@ exclude: |
   # odoo-nix:local-begin exclude
   # odoo-nix:local-end exclude
   # odoo-nix: locks
-  (^|/)(uv|flake)\.lock$|(^|/)package-lock\.json$
+  (^|/)(uv|flake)\.lock$|(^|/)(package-lock\.json|pnpm-lock\.yaml)$
 repos:
   - repo: local
     hooks:
@@ -1377,8 +1377,8 @@ def checks(plan: Plan) -> list[Item]:  # wanted == current; exit 1 (drift) under
     #            "tools/uv.lock predates tools/pyproject.toml: run `uv lock --project tools`". Once CR2 lands:
     #            equality, and rendered ⊆ locked when ctx.options["throwaway"]. Until then rendered ⊆ locked
     #            everywhere (a lock with extra tools is benign; a missing tool is what breaks a hook) (§0.2 C5).
-    # js-xml: package-lock.json's packages[""].devDependencies must equal package.json's devDependencies,
-    #            else "package-lock.json predates package.json: run `npm install --package-lock-only …`".
+    # js-xml: pnpm-lock.yaml's root importer must equal package.json's devDependencies,
+    #            else "pnpm-lock.yaml predates package.json: run `pnpm install --lockfile-only …`".
 ```
 
 Why the lock checks: the core `UvLockHandler` reports only a missing lock or a floor shortfall (core §5.1), and
@@ -1675,7 +1675,7 @@ dev shell's PATH or PYTHONPATH. `flake.nix` exposes `packages.<system>.{odoo-nix
 
 `lib/init.nix` adds the package to odoo-init's interpreter (`extraPackages = ps: [ (cliModule ps) odooNixTools ]`)
 and puts the wrapper and `pkgs.nodejs` on `runtimeInputs` (beside today's `pkgs.git` and `pkgs.uv`), so phase B's
-`npm install --package-lock-only` runs without re-entering a shell (§2.5). Boundary (plan B1): odoo-init's
+`pnpm install --lockfile-only` runs without re-entering a shell (§2.5). Boundary (plan B1): odoo-init's
 `odoo_nix_cli` may import `odoo_nix_tools` (`discover`, `manifests`, `series`), never the reverse. The `odoo` CLI
 (`lib/cli.nix`) never imports it: that interpreter is Odoo's own with the project environment prefixed onto
 `PYTHONPATH` (`lib/cli.nix:112`), Python 3.14 for 20.0, and `odoo_nix_tools` would pull `standards_core`,
@@ -1739,7 +1739,7 @@ plain `mkShell` lint shell does not set:
 
 - `tools/.venv` → `tools.toolsEnv` when `tools/uv.lock` exists, else removed if it is a dangling link;
 - `tools/.bin` → `${nixToolsEnv}/bin` (always, once opted in);
-- `node_modules` → `${tools.nodeModules}/node_modules` when `package-lock.json` exists.
+- `node_modules` → `${tools.nodeModules}/node_modules` when `pnpm-lock.yaml` exists.
 
 Each link is also registered as an indirect GC root (`nix-store --add-root <link> -r <store path>`), so a
 garbage collection between shell entries does not leave the hooks of a GUI commit dangling.
@@ -1748,13 +1748,13 @@ garbage collection between shell entries does not leave the hooks of a GUI commi
 
 `lib.standards.lintShell { system, root }` (engine flake output) builds the same lint shell from a plain path:
 `root` is the checkout, read only through `lib.fileset` (`tools/pyproject.toml`, `tools/uv.lock`,
-`package.json`, `package-lock.json`), with the engine's own nixpkgs, uv2nix and node. It is what CI uses (§6.4),
+`package.json`, `pnpm-lock.yaml`), with the engine's own nixpkgs, uv2nix and node. It is what CI uses (§6.4),
 because evaluating a project flake needs its submodules (`self.submodules = true`).
 
 ### 5.3 `lib/standards/tools.nix`
 
 ```nix
-# The checkout's locked tools: tools/uv.lock (uv2nix), package-lock.json (importNpmLock), and coverage
+# The checkout's locked tools: tools/uv.lock (uv2nix), pnpm-lock.yaml (lib.node.modules), and coverage
 # from the same lock built for Odoo's interpreter. The Python set is assembled the way lib/python.nix
 # assembles the Odoo one, so the tools get the same package fixes and the same stale-lock guard.
 { pkgs, lib, base, uv2nix, pyproject-nix, pyproject-build-systems, workspaceRoot, toolsPython, odooPython,
@@ -1784,16 +1784,16 @@ let
     hasPackage = name: (setFor toolsPython) ? ${name};
     relock = "\n  tools/pyproject.toml changed and tools/uv.lock was not regenerated:\n\n      uv lock --project tools\n";
   };
-  npmRoot = lib.fileset.toSource { root = workspaceRoot; fileset = lib.fileset.unions
-    [ (workspaceRoot + "/package.json") (workspaceRoot + "/package-lock.json") ]; };
+  nodeTarget = base.node.detect { label = "odoo-nix"; key = "tools"; src = lib.fileset.toSource { root = workspaceRoot;
+    fileset = …/* package.json, pnpm-lock.yaml, and pnpm-workspace.yaml and .npmrc when there */; }; };
 in
 {
   toolsEnv = if hasLock
     then lockAudit.assertCurrent ((setFor toolsPython).mkVirtualEnv "odoo-nix-tools-env" workspace.deps.default)
     else null;
   coverage = if hasLock then (setFor odooPython).coverage or null else null;   # site-packages for raw-odoo.nix
-  nodeModules = if builtins.pathExists (workspaceRoot + "/package-lock.json")
-    then pkgs.importNpmLock.buildNodeModules { inherit nodejs npmRoot; } else null;
+  nodeModules = if builtins.pathExists (workspaceRoot + "/pnpm-lock.yaml")
+    then base.node.modules { inherit pkgs nodejs pnpm2nix; label = "odoo-nix"; target = nodeTarget; } else null;
 }
 ```
 
@@ -2037,7 +2037,7 @@ flake.lock               committed, with fixed nodes for every input the rendere
 
 Locks are per profile, not per fixture: one `tools/uv.lock` cannot match the dependency sets of `minimal` (none),
 `recommended@2.3` and `example-org` (which adds packaging, icons and the website hook's maintainer-tools). They live
-in `tests/fixtures/standards-locks/<fixture>/<profile>/{tools/uv.lock,package-lock.json}` (18.0 only: both
+in `tests/fixtures/standards-locks/<fixture>/<profile>/{tools/uv.lock,pnpm-lock.yaml}` (18.0 only: both
 fixtures are 18.0), written by `nix run .#relock-standards-fixtures` (an app, needs network; it syncs a copy of the
 fixture under the profile and runs the two lock commands there). The tests and checks copy the profile's locks
 into the fixture copy before `--check`.
@@ -2083,7 +2083,7 @@ The npm lock is the same for every profile that has `js-xml` on (one group).
 | `test_precommit` | 18/19/20 hook lists against OCA's reference `.pre-commit-config.yaml` minus the dropped three; `^.github/` per hook; stage names (18.0); `--fix` gone (20.0); not-installable region; module gating; entries resolve to `tools/.venv/bin`/`node_modules/.bin` |
 | `test_tools_groups` | `tools/pyproject.toml` from nothing; a hand-raised ruff pin kept, a lower one raised, a hand-added unknown tool kept in place; pylint-odoo turned off removes `pylint-odoo` and `oca-odoo-pre-commit-hooks` by name while python-lint stays on; `fail_under` seeded once and never overwritten; the `deps` group owns `[project].dependencies` alone |
 | `test_ruff_toml` | every `.ruff.toml` rendering parses with `tomllib`; `extend-exclude` is top-level; a region not opening with a table header is exit 2 |
-| `test_lock_checks` | the stale-lock items for `tools/uv.lock` (root `requires-dist` tables) and `package-lock.json` (`packages[""].devDependencies`), equality and subset modes |
+| `test_lock_checks` | the stale-lock items for `tools/uv.lock` (root `requires-dist` tables) and `pnpm-lock.yaml` (the root importer's specifiers), equality and subset modes |
 | `test_package_json` | created in prettier form; a frontend's own scripts kept; pins reconciled as floors |
 | `test_ide_real` | the four `tests/shapes/vscode/*` files: managed leaves set, `Odoo.serverConfigPath` deleted, `python-envs.*` and `Odoo.selectedProfile` untouched, inline arrays stay inline, no final newline stays absent, 4-space indent kept |
 | `test_flake_block` | `tests/shapes/flakes/*`: project-b (`''${ODOO_NIX_HTTP_PORT:-8069}`, `self.submodules`), project-a, edi-addons (`ocb`, `oca-*` unclaimed), vertical-auto-repair (25 inputs): first opt-in diff exit 2, `--force`, idempotent second run, `lock_problems` clean |
@@ -2137,7 +2137,7 @@ fixture × profile (18.0 only).
 2. Phase A: the `flake.nix` inputs block (`odoo-nix.url = "github:Avunu/odoo-nix/release"`, `standards-profile`
    with `flake = false`), `.envrc`, the `.gitignore` block; `nix flake lock`; second build with the locked profile;
    re-exec under the locked odoo-nix when `version.txt` differs.
-3. Phase B: every live managed file; `uv lock --project tools`; `npm install --package-lock-only
+3. Phase B: every live managed file; `uv lock --project tools`; `pnpm install --lockfile-only
    --ignore-scripts --no-audit --no-fund`; retire rules; staging. Remaining `checks` items are reported (exit 1).
 
 A first run on any target exits 2 with the inputs-block diff, because every target's `odoo-nix.url` differs from the
@@ -2171,7 +2171,7 @@ or `package.json`. `origin/HEAD` → `develop`.
 | Nix lint | statix and deadnix are clean on the addons-mode flake (verified: `{ ... }:` module lambdas are not statix's `empty_pattern`, and the flake has no unused argument) |
 | `nix/pyproject.toml` dev group `ruff` | notice; the template keeps it (non-opted-in repos still use it) |
 | `mirror.yml` | retired by the profile's `[[retire]]` (module releases) in the same sync that adds `release.yml` |
-| addon `package.json` (`web_theme_carbon`, `shopfloor_repair_mobile/static`) | not managed; `package-lock.json` is excluded from prettier by `locks-excluded`; a Dependabot npm entry for it goes in the `updates` region |
+| addon `package.json` (`web_theme_carbon`, `shopfloor_repair_mobile/static`) | not managed; the lock is excluded from prettier by `locks-excluded`; a Dependabot npm entry for it goes in the `updates` region |
 | `shopfloor-app-addons/LICENSES/` | excluded by OCA's `(LICENSE.*\|COPYING.*)` alternative |
 | per-addon READMEs with long unwrapped lines | prettier (`proseWrap: "always"`, OCA) rewraps them in the `style:` commit; the root `README.md` is excluded (`^README\.md$`) |
 
@@ -2415,7 +2415,7 @@ none was rejected outright. The critique's "what checks out" list was not re-lit
 |---|---|---|---|
 | P0-1 | `PRODUCT` passes `Hooks(config_file=…, target_branches=…)`, which the core lacks | yes: core `product.py` `class Hooks` (line 339) has neither; only `Identity.config_file: str` (line 121). Also found: `config.resolve` derives root and lock from the config file's parent (`config.py:583`, `:283`) and `config` finds it with `find_up` (`commands/config.py:66`), so a `nix/pyproject.toml` would resolve with root `nix/` | Accepted. C1 → **CR1** (§10) with the exact field, every call site (including the root/lock and `find_up` ones the critique did not list) and kit-stub tests; `PRODUCT` keeps the CR1 fields commented out until the core pins it (§2.1). C2 withdrawn: fleet `branches` (`["develop","18.0"]`), product schema `$ref`s the core, `target_branches` deleted (§0.2, §2.7, §4.4) |
 | P0-2 | Opting in an addon repository without addons-mode files breaks the relock; seeded flake trips claims | yes: `develop` of all 10 has no `flake.nix`/`nix/` (`git ls-tree`); relock seeds only a missing file (`workspace/relock.py:76`, `update.py:80`); `_replace_block` warns and the sync returns 1 (`oca_sources.py:132-136`, `:224-228`); `templates/addons/flake.nix` has `odoo-nix.url = "github:Avunu/odoo-nix"` outside a block and no `oca-*` | Accepted, with the refuse option: preflight refuses an addons checkout without tracked `flake.nix` and a `nix/pyproject.toml` holding both foreign blocks, with the `odoo-init --addons` hint (§3.4); `odoo-init --addons/--migrate --standards` scaffolds first (§5.5); seed templates dropped (§3.1, §3.5); odoo-init's templates render the release-branch URL so a fresh flake opts in silently (§5.5); the merged `feat/dev-env` PR is the explicit precondition (§0.1, §8.2) |
-| P1-3 | `tools.nix` not feasible: no overrides, `lockAudit`, build deps; maintainer-tools scm version; closure; stale locks undetected; `floors: "uv"` inert | yes: `lib/python.nix:291,314`; cached dist-info `oca_maintainers_tools-0.1.dev1+g31bdbd8e4` and its `Requires-Dist` (selenium, twine, pypandoc, erppeek, setuptools-odoo, unpinned whool); core `UvLockHandler` checks only missing/floors | Accepted. `tools.nix` reuses `pythonLib.overrides` and `lockAudit`, overrides `SETUPTOOLS_SCM_PRETEND_VERSION`, gets sdist build deps through the `odoo-nix-build-deps` block (§5.3); `--check` items compare `tools/uv.lock`'s root `requires-dist` (tables, as in `nix/uv.lock`) and `package-lock.json`'s `packages[""].devDependencies` with their manifests (§3.4); `floors: "uv"` dropped (§3.1) |
+| P1-3 | `tools.nix` not feasible: no overrides, `lockAudit`, build deps; maintainer-tools scm version; closure; stale locks undetected; `floors: "uv"` inert | yes: `lib/python.nix:291,314`; cached dist-info `oca_maintainers_tools-0.1.dev1+g31bdbd8e4` and its `Requires-Dist` (selenium, twine, pypandoc, erppeek, setuptools-odoo, unpinned whool); core `UvLockHandler` checks only missing/floors | Accepted. `tools.nix` reuses `pythonLib.overrides` and `lockAudit`, overrides `SETUPTOOLS_SCM_PRETEND_VERSION`, gets sdist build deps through the `odoo-nix-build-deps` block (§5.3); `--check` items compare `tools/uv.lock`'s root `requires-dist` (tables, as in `nix/uv.lock`) and `pnpm-lock.yaml`'s the root importer's specifiers with their manifests (§3.4); `floors: "uv"` dropped (§3.1) |
 | P1-4 | "No PATH dependency" false for Nix-provided hooks; rule-5 table inconsistent | yes: §3.3 rule 5 entries were bare names | Accepted. `tools/.bin` link to a `buildEnv` of `nixTools`, gitignored, GC-rooted; every Nix hook's entry is `tools/.bin/<tool>`; rule 5 rewritten (§3.1 dev-shell, §3.3, §5.2); `committed_argv` prefers `tools/.bin/committed` |
 | P1-5 | CI lint evaluates a `self.submodules = true` flake after a checkout without submodules; `--inputs-from .` too | yes: project A's `flake.nix`, 72 `.gitmodules` entries incl. private `odoo-studio` | Accepted. `odoo-lint.yml` builds `lib.standards.lintShell` from the locked engine over the checkout path (`--impure --expr`); `pr-policy` installs `committed` from the locked engine (`packages.committed`); `odoo-test.yml` and `project-update`, which need the code, check out submodules with the App token (§5.1, §5.2, §6.4) |
 | P1-6 | `tools/pyproject.toml` modelling: (a) one dependencies key across groups; (b) lock tied to python-lint; (c) ide needs js-xml | yes: core §5.3 "each group owns its keys"; §3.1 row; `prettier.prettierPath` | Accepted. (a) one `deps` group owns the key; `reconcile` merges by package name against the known tool set (§3.1); (b) both entries list `TOOLS_MODULES`, and `pylint-odoo → python-lint` is no longer needed (§2.1, §3.1); (c) `needs["ide"] = ("python-lint", "js-xml")` (§2.1) |
@@ -2524,7 +2524,7 @@ Built and tested against the core's committed stage 5 (`pdn-standards-core` `fea
 
 | # | Design text | As implemented | Why / closes |
 |---|---|---|---|
-| O4-1 | §3.4 the stale-lock items are `checks` items | they are the lock handlers' own problem: `checks.ToolsLock` (`tools-uv-lock`, a `UvLockHandler`) and `checks.NodeLock` (`node-npm-lock`, an `NpmLockHandler`) return the same text from `lock_problem` (`tools_lock_problem`, `node_lock_problem` in `checks.py`). Equality, and `rendered ⊆ locked` only when `ctx.options["throwaway"]` (CR2 is in the core since stage 3) | as a lock problem the item carries the lock command: `--check` reports drift (exit 1), `--write` reruns `uv lock --project tools` / `npm install --package-lock-only …`, and `--write --offline` names the command instead of failing. A `checks` item could only report |
+| O4-1 | §3.4 the stale-lock items are `checks` items | they are the lock handlers' own problem: `checks.ToolsLock` (`tools-uv-lock`, a `UvLockHandler`) and `checks.NodeLock` (`node-pnpm-lock`, a `PnpmLockHandler`) return the same text from `lock_problem` (`tools_lock_problem`, `node_lock_problem` in `checks.py`). Equality, and `rendered ⊆ locked` only when `ctx.options["throwaway"]` (CR2 is in the core since stage 3) | as a lock problem the item carries the lock command: `--check` reports drift (exit 1), `--write` reruns `uv lock --project tools` / `pnpm install --lockfile-only …`, and `--write --offline` names the command instead of failing. A `checks` item could only report |
 | O4-2 | §3.1 locks are command seeds (left when their module is off) | both lock handlers retract their lock once every module of the entry is off and was on (`engine.was_on`); `groups.ToolsPyproject` and `groups.PackageJson` delete their file when the merge leaves it empty; `TOOLS.extra` drops the seeded `fail_under` with tests off while it still equals `tests.initial-floor` | turning every tool module off (`minimal` after `recommended`) otherwise left an empty `package.json` (`{}`), a `tools/pyproject.toml` holding only `fail_under = 0` and orphan locks. A hand-raised `fail_under` stays the checkout's |
 | O4-3 | §3.1 the `deps` group "when every module is off, the core's whole-key rule applies" | with every tool module off the group renders what `HEAD`'s modules rendered (`ctx.previous`), so the core deletes the list while it is still that | the current render is empty then, and the whole-key rule compares with the render |
 | O4-4 | §3.1 `tool.coverage.report` as a table value | written as its two keys (`show_missing`, `skip_covered`); `tool.coverage.run` stays an exact table | a dict value is an exact table in the core, which would delete the `fail_under` seed beside them |

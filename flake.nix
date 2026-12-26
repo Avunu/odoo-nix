@@ -157,7 +157,12 @@
           tools = import ./lib/standards/tools.nix {
             inherit pkgs base;
             inherit (pkgs) lib;
-            inherit (inputs) uv2nix pyproject-nix pyproject-build-systems;
+            inherit (inputs)
+              uv2nix
+              pyproject-nix
+              pyproject-build-systems
+              pnpm2nix
+              ;
             workspaceRoot = toolsRoot;
             odooPython = pkgs.python311;
           };
@@ -311,7 +316,7 @@
         #   nix develop --impure --expr 'let e = builtins.getFlake "github:<owner>/<repo>/<rev>";
         #     in e.lib.standards.lintShell { system = builtins.currentSystem; root = /. + builtins.getEnv "PWD"; }'
         # with the engine the checkout's flake.lock pins. `root` is read only at
-        # tools/{pyproject.toml,uv.lock} and {package.json,package-lock.json}.
+        # tools/{pyproject.toml,uv.lock} and {package.json,pnpm-lock.yaml}.
         standards.lintShell =
           { system, root }: (standardsShellFor nixpkgs.legacyPackages.${system} { inherit root; }).lintShell;
       };
@@ -1455,7 +1460,7 @@
                 standardsCore = base.standards.package { inherit pkgs; };
               }
             );
-            meta.description = "Re-lock the standards fixtures' tools (tools/uv.lock, package-lock.json)";
+            meta.description = "Re-lock the standards fixtures' tools (tools/uv.lock, pnpm-lock.yaml)";
           };
           # `nix run .#bump-base -- REV [COMMENT]`: move every nix-devops
           # pin (flake.lock, the standards-core URL, the .github/** actions and

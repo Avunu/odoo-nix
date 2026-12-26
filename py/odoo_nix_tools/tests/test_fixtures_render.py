@@ -42,7 +42,7 @@ WHOLE = {
     ".claude/settings.json",
 }
 MERGED = {"tools/pyproject.toml", "package.json"}
-LOCKS = {"tools/uv.lock", "package-lock.json"}
+LOCKS = {"tools/uv.lock", "pnpm-lock.yaml"}
 SEEDS = {"checklog-odoo.cfg", ".git-blame-ignore-revs"}
 # The sentinel blocks: (path, begin marker). dev-shell's are in every profile.
 DEV_SHELL_BLOCKS = (
@@ -440,7 +440,7 @@ class ShippedFixtures(unittest.TestCase):
                     "flake.lock",
                     config,
                     "tools/uv.lock",
-                    "package-lock.json",
+                    "pnpm-lock.yaml",
                 ):
                     self.assertIn(path, files)
         self.assertNotIn("pyproject.toml", PRODUCT.fixtures["addons"].files)

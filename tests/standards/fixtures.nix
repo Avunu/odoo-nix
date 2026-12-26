@@ -84,7 +84,7 @@ let
           ref=./.standards-profile
         fi
         locks=${fixtures}/standards-locks/standards-${name}/"$profile"
-        for f in tools/uv.lock package-lock.json; do
+        for f in tools/uv.lock pnpm-lock.yaml; do
           if [ -f "$locks/$f" ]; then
             mkdir -p "$(dirname "$w/$f")"
             cp "$locks/$f" "$w/$f"
@@ -255,7 +255,7 @@ let
             synced "$w"
             cd "$w"
             grep -E '\.(json|ya?ml|c?js|mjs|md)$' "$w.managed" \
-              | grep -vE '^\.vscode/|^README\.md$|^(eslint|prettier)\.config\.cjs$|(^|/)package-lock\.json$' > "$w.checked"
+              | grep -vE '^\.vscode/|^README\.md$|^(eslint|prettier)\.config\.cjs$|(^|/)pnpm-lock\.yaml$' > "$w.checked"
             echo "== ${name}: $(tr '\n' ' ' < "$w.checked")"
             test -s "$w.checked"
             mapfile -t files < "$w.checked"

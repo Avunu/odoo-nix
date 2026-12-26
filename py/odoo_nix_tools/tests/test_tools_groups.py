@@ -149,7 +149,7 @@ class Merged(SyncCase):
         config = root / "pyproject.toml"
         config.write_text(config.read_text().replace('"recommended"', '"minimal"'))
         self.write(root)
-        for path in (PATH, "tools/uv.lock", "package.json", "package-lock.json"):
+        for path in (PATH, "tools/uv.lock", "package.json", "pnpm-lock.yaml"):
             self.assertFalse((root / path).exists(), path)
         self.check(root)
 

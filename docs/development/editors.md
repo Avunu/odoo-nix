@@ -105,7 +105,7 @@ A repository on odoo-nix's [standards](../standards/README.md) can turn on the `
 | `ruff.path` | `["${workspaceFolder}/tools/.venv/bin/ruff"]` | the ruff the pre-commit hooks lock in `tools/uv.lock`, so the editor and the hooks agree |
 | `[python]` | ruff as the formatter, format on save | |
 | `[xml]`, `[javascript]` | prettier as the formatter, format on save | |
-| `prettier.requireConfig`, `prettier.prettierPath` | `true`, `"./node_modules/prettier"` | the prettier `package-lock.json` locks, with the rendered `prettier.config.cjs` |
+| `prettier.requireConfig`, `prettier.prettierPath` | `true`, `"./node_modules/prettier"` | the prettier `pnpm-lock.yaml` locks, with the rendered `prettier.config.cjs` |
 | `files.watcherExclude`, `search.exclude` | `.odoo-nix`, `tools/.venv`, `node_modules` | beside the seed's `.devenv` and `.direnv` |
 
 Odoo LS is the authoritative checker for Odoo addon diagnostics. When the `ide` module is on, its managed settings turn Pylance and ty off. No type checker runs in CI yet, so nobody should read the editor setting as a gate. A clean editor does not mean the code passed a type check.

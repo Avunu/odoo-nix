@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Write tests/fixtures/standards-locks/<fixture>/<profile>/{tools/uv.lock,package-lock.json}
+"""Write tests/fixtures/standards-locks/<fixture>/<profile>/{tools/uv.lock,pnpm-lock.yaml}
 and the manifests they lock (tools/pyproject.toml, package.json).
 
 Each fixture is synced under each profile that puts a tool in the tools project or turns
 js-xml on (``recommended``, ``example-org``; ``minimal`` has none), and the two lock
-commands sync's phase B runs are run there: ``uv lock --project tools`` and ``npm
-install --package-lock-only …`` (network). The tests and the ``standards-fixtures-*``
+commands sync's phase B runs are run there: ``uv lock --project tools`` and ``pnpm
+install --lockfile-only …`` (network). The tests and the ``standards-fixtures-*``
 checks copy a profile's locks into the fixture before ``sync --check`` (DESIGN.md
 §7.1). Run it whenever the series data, ``data/tool-pins.json`` or the tools groups
 change, then ``scripts/gen_fixture_data.py``:
@@ -34,13 +34,12 @@ from support import LOCKS, fixture_files, run_cli
 REPO = HERE.parent.parent.parent
 FIXTURES = ("standards-project", "standards-addons")
 PROFILES = ("recommended", "example-org")
-NPM = [
-    "npm",
+PNPM = [
+    "pnpm",
     "install",
-    "--package-lock-only",
+    "--lockfile-only",
     "--ignore-scripts",
-    "--no-audit",
-    "--no-fund",
+    "--no-frozen-lockfile",
 ]
 
 
@@ -49,7 +48,6 @@ def git(root: Path, *argv: str) -> None:
 
 
 def relock(name: str, profile: str, work: Path) -> None:
-    # The npm lock records the directory name when package.json has none: the fixture's.
     root = work / name / profile / name.removeprefix("standards-")
     root.mkdir(parents=True)
     for rel, body in fixture_files(REPO, name, profile, locks=False).items():
@@ -64,7 +62,7 @@ def relock(name: str, profile: str, work: Path) -> None:
     target = REPO / LOCKS / name / profile
     shutil.rmtree(target, ignore_errors=True)
     # Each lock with the manifest it was made from: the tools project as uv2nix
-    # and importNpmLock read it (the standards-prek-* checks build the tools from
+    # and lib.node read it (the standards-prek-* checks build the tools from
     # these directories, lib/standards/tools.nix). The tests copy the locks only.
     if (root / "tools/pyproject.toml").is_file():
         subprocess.run(["uv", "lock", "--project", "tools"], cwd=root, check=True)
@@ -72,9 +70,9 @@ def relock(name: str, profile: str, work: Path) -> None:
         for rel in ("tools/pyproject.toml", "tools/uv.lock"):
             shutil.copy(root / rel, target / rel)
     if (root / "package.json").is_file():
-        subprocess.run(NPM, cwd=root, check=True)
+        subprocess.run(PNPM, cwd=root, check=True)
         target.mkdir(parents=True, exist_ok=True)
-        for rel in ("package.json", "package-lock.json"):
+        for rel in ("package.json", "pnpm-lock.yaml"):
             shutil.copy(root / rel, target / rel)
     print(
         f"{name} × {profile}: {sorted(p.name for p in target.rglob('*') if p.is_file())}"

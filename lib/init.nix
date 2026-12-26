@@ -14,7 +14,7 @@
 # `odoo-init --sync | --check | --standards` is odoo-nix-tools' `odoo-nix sync`
 # in the same process (py/odoo_nix_tools/DESIGN.md §5.5): `odooNixTools` (built
 # for pkgs.python3) is importable by the interpreter, and phase B's lock steps
-# (`uv lock`, `npm install --package-lock-only`) find uv and node on PATH, so a
+# (`uv lock`, `pnpm install --lockfile-only`) find uv and pnpm on PATH, so a
 # sync never re-enters a dev shell. `odooNix` is the `odoo-nix` command.
 {
   pkgs,
@@ -64,8 +64,9 @@ pkgs.writeShellApplication {
     (import ./shell-tools.nix { inherit pkgs base; }).sources
     pkgs.git
     pkgs.uv
-    # The standards run's npm lock step, and the `odoo-nix` command.
+    # The standards run's pnpm lock step, and the `odoo-nix` command.
     pkgs.nodejs
+    pkgs.pnpm
     odooNix
   ];
   text = launch;

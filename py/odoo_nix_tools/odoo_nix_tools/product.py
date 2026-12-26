@@ -133,7 +133,7 @@ PRODUCT = Product(
     pins=Pins(
         dir=".odoo-nix/pins",
         engine_pinned=MappingProxyType({}),
-        lock_paths=("tools/uv.lock", "package-lock.json"),
+        lock_paths=("tools/uv.lock", "pnpm-lock.yaml"),
         managed_inputs=lambda ctx: (
             ("odoo-nix",) + (("standards-profile",) if ctx.profile_input else ())
         ),
@@ -199,7 +199,7 @@ PRODUCT = Product(
         # A project's submodules before phase A locks the flake (DESIGN.md §2.5).
         phase_a_before=bootstrap.phase_a_before,
         # odoo-init has both on its PATH (DESIGN.md §5.1).
-        required_tools=("uv", "npm"),
+        required_tools=("uv", "pnpm"),
         # The locked engine's odoo-init, not the project flake's .#odoo-init.
         reexec_argv=bootstrap.reexec_argv,
         reentry_argv=bootstrap.reentry_argv,
@@ -270,7 +270,7 @@ PRODUCT = Product(
             "tools-pyproject": groups.TOOLS_HANDLER,
             "package-json": groups.PACKAGE_HANDLER,
             "tools-uv-lock": checks.ToolsLock(),
-            "node-npm-lock": checks.NodeLock(),
+            "node-pnpm-lock": checks.NodeLock(),
         }
     ),
     version_schemes=MappingProxyType({"odoo-series": release.OdooSeries()}),

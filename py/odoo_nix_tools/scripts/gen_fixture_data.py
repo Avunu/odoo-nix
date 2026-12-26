@@ -32,7 +32,7 @@ DATA = PACKAGE / "odoo_nix_tools" / "data" / "fixtures"
 # mode, DESIGN.md §2.3).
 FIXTURES = {"project": "pyproject.toml", "addons": "nix/pyproject.toml"}
 LOCK_PROFILE = "example-org"
-LOCKS = ("tools/uv.lock", "package-lock.json")
+LOCKS = ("tools/uv.lock", "pnpm-lock.yaml")
 TABLE_HEADER = "[tool.odoo-nix]"
 SUBTABLE = "[tool.odoo-nix."
 # The keys fixtures.write writes itself, for the profile under test.

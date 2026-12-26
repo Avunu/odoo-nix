@@ -1,7 +1,7 @@
 # `nix run .#relock-standards-fixtures` (py/odoo_nix_tools/DESIGN.md §7.1): in the
 # odoo-nix work tree, py/odoo_nix_tools/scripts/relock_fixtures.py (each standards
 # fixture synced under each profile with tools, then `uv lock --project tools` and
-# `npm install --package-lock-only` there, needs network), then
+# `pnpm install --lockfile-only` there, needs network), then
 # scripts/gen_fixture_data.py (the fixture data the package ships). The work
 # tree's odoo-nix-tools runs, against standards-core from the locked
 # nix-devops.
@@ -18,6 +18,7 @@ pkgs.writeShellApplication {
     pkgs.git
     pkgs.uv
     pkgs.nodejs
+    pkgs.pnpm
   ];
   text = ''
     root="$(git rev-parse --show-toplevel 2>/dev/null)" || {

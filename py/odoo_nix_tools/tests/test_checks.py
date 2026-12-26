@@ -81,21 +81,22 @@ class LockChecks(unittest.TestCase):
         )
         self.assertIn("no root package", problem)
 
-    def test_npm(self) -> None:
+    def test_pnpm(self) -> None:
         lock = (
             need_root(self)
             / "tests/fixtures"
             / LOCK
             / PROJECT
-            / "recommended/package-lock.json"
+            / "recommended/pnpm-lock.yaml"
         ).read_text()
-        dev = json.loads(lock)["packages"][""]["devDependencies"]
+        dev = checks.pnpm_root_specifiers(lock)
+        self.assertIn("@prettier/plugin-xml", dev)
         self.assertEqual(
             checks.node_lock_problem(json.dumps({"devDependencies": dev}), lock), ""
         )
         raised = {**dev, "prettier": "3.4.0"}
         self.assertIn(
-            "package-lock.json predates package.json",
+            "pnpm-lock.yaml predates package.json",
             checks.node_lock_problem(json.dumps({"devDependencies": raised}), lock),
         )
 
@@ -264,13 +265,13 @@ class Checks(SyncCase):
         self.assertEqual(code, 0, text)
         self.assertIn("(offline: run `uv lock --project tools`)", text)
 
-    def test_stale_npm_lock(self) -> None:
+    def test_stale_pnpm_lock(self) -> None:
         root = self.synced(PROJECT, "recommended")
         path = root / "package.json"
         doc = json.loads(path.read_text())
         doc["devDependencies"]["prettier"] = "3.4.0"
         path.write_text(json.dumps(doc, indent=2) + "\n")
-        self.drift(root, "package-lock.json predates package.json")
+        self.drift(root, "pnpm-lock.yaml predates package.json")
 
 
 class FirstOptIn(SyncCase):

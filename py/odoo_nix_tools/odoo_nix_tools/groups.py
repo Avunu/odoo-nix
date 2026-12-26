@@ -294,6 +294,8 @@ class ToolsPyproject(TomlMergeHandler):
 # --- package.json --------------------------------------------------------------------
 
 NODE_ORDER = tuple(sorted(context.NODE_TOOLS))
+# The pnpm the lock is written with; Nix builds with nixpkgs' pnpm of the same major.
+PNPM = "12.29.0"
 
 
 def package_groups(ctx: NS) -> dict[str, list[tuple[KeyPath, Any]]]:
@@ -309,6 +311,8 @@ def package_groups(ctx: NS) -> dict[str, list[tuple[KeyPath, Any]]]:
     return {
         "js-xml": [
             (("private",), True),
+            (("devEngines", "packageManager", "name"), "pnpm"),
+            (("devEngines", "packageManager", "version"), PNPM),
             *((("devDependencies", pkg), tools[pkg]) for pkg in sorted(tools)),
         ]
     }
@@ -319,10 +323,12 @@ def package_on(ctx: Any, group: str) -> bool:
 
 
 def package_reconcile(ctx: NS, path: KeyPath, have: Any, rendered: Any) -> Any:
-    """A hand-raised exact version of a tool is kept."""
+    """A hand-raised exact version of a tool, or of pnpm, is kept."""
     if (
-        len(path) == 2
-        and path[0] == "devDependencies"
+        (
+            (len(path) == 2 and path[0] == "devDependencies")
+            or tuple(path) == ("devEngines", "packageManager", "version")
+        )
         and isinstance(have, str)
         and floors.version(have) is not None
         and have.strip()[:1].isdigit()
@@ -336,7 +342,7 @@ PACKAGE = JsonGroups(
     groups=package_groups,
     on=package_on,
     key_order={
-        (): ("name", "private", "devDependencies"),
+        (): ("name", "private", "devDependencies", "devEngines"),
         ("devDependencies",): NODE_ORDER,
     },
     reconcile=package_reconcile,
