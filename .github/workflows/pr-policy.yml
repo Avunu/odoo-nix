@@ -47,7 +47,9 @@ jobs:
         run: |
           set -euo pipefail
           for package in odoo-nix committed; do
-            echo "$(nix build --no-link --print-out-paths ".#$package")/bin" >> "$GITHUB_PATH"
+            # assigned first: a build that fails inside echo's "$(…)" would not stop the step
+            out="$(nix build --no-link --print-build-logs --print-out-paths ".#$package")"
+            echo "$out/bin" >> "$GITHUB_PATH"
           done
 
       - name: odoo-nix policy --pr --major-free

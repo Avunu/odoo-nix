@@ -94,7 +94,8 @@ jobs:
           set -euo pipefail
           if ! command -v gh >/dev/null; then
             ref="$(jq -r '.nodes[.nodes.root.inputs["odoo-nix"]].locked | "github:\(.owner)/\(.repo)/\(.rev)"' flake.lock)"
-            echo "$(nix build --no-link --print-out-paths --inputs-from "$ref" nixpkgs#gh)/bin" >> "$GITHUB_PATH"
+            out="$(nix build --no-link --print-out-paths --inputs-from "$ref" nixpkgs#gh)"
+            echo "$out/bin" >> "$GITHUB_PATH"
           fi
 
       # The audit token reads the fleet; this job's token writes the scorecard issues.

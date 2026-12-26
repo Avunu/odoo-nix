@@ -67,7 +67,8 @@ jobs:
         run: |
           set -euo pipefail
           ref="$(jq -r '.nodes[.nodes.root.inputs["odoo-nix"]].locked | "github:\(.owner)/\(.repo)/\(.rev)"' flake.lock)"
-          echo "$(nix build --no-link --print-out-paths "$ref#committed")/bin" >> "$GITHUB_PATH"
+          out="$(nix build --no-link --print-out-paths "$ref#committed")"
+          echo "$out/bin" >> "$GITHUB_PATH"
 
       - uses: Avunu/nix-devops/.github/actions/standards-pr-policy@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:

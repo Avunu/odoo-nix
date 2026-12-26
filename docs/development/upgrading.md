@@ -1,16 +1,16 @@
 ---
 title: Upgrading odoo-nix
-description: How odoo-nix is released and versioned, which branch or tag a project should follow, how to move a project to a newer odoo-nix, and how to move a 1.x project to 2.0 and a 2.x project to 3.0.
+description: How odoo-nix is released and versioned, which branch or tag a project should follow, how to move a project to a newer odoo-nix, and how to move a 1.x project to 2.0, a 2.x project to 3.0 and a 3.x project to 4.0.
 order: 10
 tags: [upgrade, versioning, release]
-updated: 2026-11-17
+updated: 2026-12-26
 ---
 
 ## Releases
 
 odoo-nix is released with [release-please](https://github.com/googleapis/release-please). Each `fix:` or `feat:` commit merged to `main` lands in a release pull request, and merging that tags `vX.Y.Z` and updates `CHANGELOG.md`. A `fix:` makes a patch release, Dependabot's `fix(deps)` bumps of the flake inputs included, and a `feat:` a minor one. A major release is only ever deliberate.
 
-Within a major release nothing a project sets is taken away. A renamed option, command-line flag or environment variable keeps its old name as an alias, with a warning, through every release of that major, and the aliases go in the next major release. A change that alters a running deployment without anyone asking for it ships opt-in, and becomes the default in the next major release. A major release is cut by a `Release-As: <N>.0.0` footer (the pr-policy check refuses `!` and `BREAKING CHANGE`), and this page says what to change: [2.x to 3.0](#2x-to-30), [1.x to 2.0](#1x-to-20).
+Within a major release nothing a project sets is taken away. A renamed option, command-line flag or environment variable keeps its old name as an alias, with a warning, through every release of that major, and the aliases go in the next major release. A change that alters a running deployment without anyone asking for it ships opt-in, and becomes the default in the next major release. A major release is cut by a `Release-As: <N>.0.0` footer (the pr-policy check refuses `!` and `BREAKING CHANGE`), and this page says what to change: [3.x to 4.0](#3x-to-40), [2.x to 3.0](#2x-to-30), [1.x to 2.0](#1x-to-20).
 
 ## Which odoo-nix to follow
 
@@ -37,6 +37,12 @@ Two files are the project's own, and an upgrade never rewrites them:
 
 - `.envrc`. A project scaffolded before `bootstrap` existed has a one-line `.envrc` and fails to evaluate on a fresh clone; replace it with [the current one](README.md#a-fresh-clone).
 - The managed blocks of `pyproject.toml` are regenerated only by `odoo module …` and `odoo project update`. To refresh the template's other files, run the scaffolder in [repair mode](../scaffolding/migrate.md#repair); it only adds what is missing.
+
+## 3.x to 4.0
+
+odoo-nix 4.0.0 locks a standards checkout's lint tools with pnpm: `odoo-init --sync` writes a root `pnpm-lock.yaml` and removes the root `package-lock.json`. pnpm is on the dev shell's PATH, so run `npm` commands at the root as `pnpm`. An addon's own front end keeps the lock it has.
+
+If your org profile caps `requires-odoo-nix` below 4, drop the cap in a release of the profile first, or every odoo-nix command in a checkout that takes 4.0 is exit 3.
 
 ## 2.x to 3.0
 
