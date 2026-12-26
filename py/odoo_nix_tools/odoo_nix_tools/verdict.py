@@ -31,7 +31,7 @@ DECISION_TABLE: tuple[DecisionRule, ...] = (
     # 6: any other input (nixpkgs, ocb, an oca-* source): nix/uv.lock follows OCB and the
     # external sources, so the PR is relocked (`nix run .#relock`) before it merges.
     DecisionRule("nix", "relock"),
-    # 7, 8: the locked tools follow the series data (tools/uv.lock, package-lock.json);
+    # 7, 8: the locked tools follow the series data (tools/uv.lock, pnpm-lock.yaml);
     # Dependabot is not configured for them, this covers a hand-added entry.
     DecisionRule("npm_and_yarn", "close", directories=("/",), sticky=True),
     DecisionRule("uv", "close", directories=("/tools",), sticky=True),

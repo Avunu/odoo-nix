@@ -15,6 +15,12 @@ PRETTIER_FORM = """{
     "eslint-plugin-jsdoc": "50.3.1",
     "globals": "16.0.0",
     "prettier": "3.3.3"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0"
+    }
   }
 }
 """
@@ -43,7 +49,15 @@ class PackageJson(SyncCase):
         doc = json.loads((root / "package.json").read_text())
         # A new key goes before the first later key of its order the object has.
         self.assertEqual(
-            list(doc), ["name", "scripts", "private", "devDependencies", "dependencies"]
+            list(doc),
+            [
+                "name",
+                "scripts",
+                "private",
+                "devDependencies",
+                "dependencies",
+                "devEngines",
+            ],
         )
         self.assertEqual(doc["scripts"], own["scripts"])
         self.assertEqual(doc["dependencies"], own["dependencies"])
@@ -57,11 +71,24 @@ class PackageJson(SyncCase):
         doc = json.loads(path.read_text())
         doc["devDependencies"]["prettier"] = "3.4.0"
         doc["devDependencies"]["eslint"] = "9.0.0"
+        doc["devEngines"]["packageManager"]["version"] = "12.40.0"
         path.write_text(json.dumps(doc, indent=2) + "\n")
         self.write(root, ok=False)
         doc = json.loads(path.read_text())
         self.assertEqual(doc["devDependencies"]["prettier"], "3.4.0")
         self.assertEqual(doc["devDependencies"]["eslint"], "9.12.0")
+        self.assertEqual(doc["devEngines"]["packageManager"]["version"], "12.40.0")
+
+    def test_npms_lock_is_retired_at_the_root_only(self) -> None:
+        nested = "fixture_ui/package-lock.json"
+        root = self.profile_fixture(
+            "standards-project",
+            "recommended",
+            {"package-lock.json": "{}\n", nested: "{}\n"},
+        )
+        self.write(root)
+        self.assertFalse((root / "package-lock.json").exists())
+        self.assertTrue((root / nested).exists())
 
     def test_layout_is_the_formatters(self) -> None:
         root = self.profile_fixture("standards-project", "recommended")

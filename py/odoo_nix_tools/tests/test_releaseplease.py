@@ -12,11 +12,12 @@ import unittest
 import zipfile
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from odoo_nix_tools import policy, release, releaseplease
 from odoo_nix_tools.product import PRODUCT
 from standards_core.commands.policy import PrContext, Rules
-from standards_core.common.report import ConfigError
+from standards_core.common.report import ConfigError, EnvError
 from support import SyncCase, TempRepos, git, need_root, run_cli
 
 ADDONS = [
@@ -208,6 +209,70 @@ class Package(TempRepos):
         addon = {**ADDONS[1], "whool": True}
         with self.assertRaisesRegex(Exception, "pyproject-build"):
             releaseplease.package(self.root, addon, self.tmp / "dist")
+
+
+class BuildFrontend(TempRepos):
+    """The manager a front end is installed and built with, by its lock."""
+
+    PINNED = json.dumps(
+        {"devEngines": {"packageManager": {"name": "pnpm", "version": "12.29.0"}}}
+    )
+
+    trees = 0
+
+    def commands(self, files: dict[str, str], *have: str) -> list[list[str]]:
+        self.trees += 1
+        root = self.make_tree(
+            {f"web_a/frontend/{k}": v for k, v in files.items()}, f"repo{self.trees}"
+        )
+        ran: list[list[str]] = []
+        with (
+            mock.patch.object(
+                releaseplease.shutil,
+                "which",
+                lambda name: name if name in have else None,
+            ),
+            mock.patch.object(
+                releaseplease,
+                "_run",
+                lambda argv, cwd, env=None: ran.append(list(argv)),
+            ),
+        ):
+            releaseplease.build_frontend(root, "web_a", "frontend")
+        return ran
+
+    def test_pnpm(self) -> None:
+        files = {"package.json": self.PINNED, "pnpm-lock.yaml": ""}
+        self.assertEqual(
+            self.commands(files, "pnpm", "npm"),
+            [["pnpm", "install", "--frozen-lockfile"], ["pnpm", "run", "build"]],
+        )
+
+    def test_a_runner_without_pnpm_runs_the_pinned_one(self) -> None:
+        through = ["npm", "exec", "--yes", "--", "pnpm@12.29.0"]
+        for package in (self.PINNED, '{"packageManager": "pnpm@12.29.0+sha512.ab"}'):
+            files = {"package.json": package, "pnpm-lock.yaml": ""}
+            self.assertEqual(
+                self.commands(files, "npm"),
+                [
+                    [*through, "install", "--frozen-lockfile"],
+                    [*through, "run", "build"],
+                ],
+            )
+        with self.assertRaisesRegex(ConfigError, "names no pnpm version"):
+            self.commands({"package.json": "{}", "pnpm-lock.yaml": ""}, "npm")
+        with self.assertRaises(EnvError):
+            self.commands(files)
+
+    def test_npm(self) -> None:
+        for lock, install in (
+            ({"package-lock.json": "{}"}, ["ci"]),
+            ({}, ["install", "--no-package-lock"]),
+        ):
+            self.assertEqual(
+                self.commands({"package.json": "{}", **lock}, "pnpm", "npm"),
+                [["npm", *install, "--no-audit", "--no-fund"], ["npm", "run", "build"]],
+            )
 
 
 class PrCheck(TempRepos):

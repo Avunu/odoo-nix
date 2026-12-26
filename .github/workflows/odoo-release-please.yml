@@ -113,7 +113,7 @@ jobs:
       # and as a wheel, standards-core from Avunu/nix-devops at the revision that lock
       # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
       # App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -236,7 +236,7 @@ jobs:
       # and as a wheel, standards-core from Avunu/nix-devops at the revision that lock
       # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
       # App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -507,7 +507,7 @@ jobs:
       # pinned uv and no uv cache (standards-install's `hardened`). Before the App's token is
       # minted.
       - if: steps.release.outputs.move == 'true'
-        uses: Avunu/nix-devops/.github/actions/standards-install@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+        uses: Avunu/nix-devops/.github/actions/standards-install@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -548,7 +548,7 @@ jobs:
 
       # Never forced: GitHub refuses a move that is not a fast-forward.
       - if: steps.release.outputs.move == 'true'
-        uses: Avunu/nix-devops/.github/actions/standards-release-ff@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+        uses: Avunu/nix-devops/.github/actions/standards-release-ff@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:
           cli: odoo-nix
           release-branch: ${{ inputs.release-branch }}

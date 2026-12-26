@@ -156,7 +156,7 @@
       "js-xml": {
         "type": "object",
         "additionalProperties": false,
-        "description": "prettier and eslint for JavaScript and XML, locked in package.json and package-lock.json.",
+        "description": "prettier and eslint for JavaScript and XML, locked in package.json and pnpm-lock.yaml.",
         "properties": {
           "enable": {
             "type": "boolean",

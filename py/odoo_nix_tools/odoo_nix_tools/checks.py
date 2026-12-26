@@ -8,8 +8,8 @@ phase B's remarks. ``checks`` are whole-repo problems sync cannot fix (a missing
 a submodule off its series): drift under ``--check`` and at the end of ``--write``.
 
 The two lock checks are the lock handlers' own problem (``ToolsLock``, ``NodeLock``):
-``tools/uv.lock`` and ``package-lock.json`` must hold what their manifests declare, or
-uv2nix and importNpmLock would build the old tools. As a lock problem the item carries
+``tools/uv.lock`` and ``pnpm-lock.yaml`` must hold what their manifests declare, or
+uv2nix and lib.node would build the old tools. As a lock problem the item carries
 the lock command, so ``--write`` reruns it and ``--write --offline`` names it.
 
 ``FIRST_OPT_IN`` lists the files a checkout often has of its own before it opts in:
@@ -32,7 +32,7 @@ from standards_core.common.report import DRIFT, ConfigError
 from standards_core.product import FirstOptIn
 from standards_core.scaffold import engine
 from standards_core.scaffold.engine import Item
-from standards_core.scaffold.handlers import NpmLockHandler, UvLockHandler
+from standards_core.scaffold.handlers import PnpmLockHandler, UvLockHandler
 
 from odoo_nix_tools import discover, release, series
 
@@ -56,7 +56,7 @@ SOURCES_BLOCK = re.compile(
 _SOURCE_KEY = re.compile(r'^\s*"?(?P<name>[A-Za-z0-9_.-]+)"?\s*=', re.MULTILINE)
 _PYTHON_ENVS = re.compile(r'"python-envs\.[^"]*"\s*:')
 TOOLS_RELOCK = "uv lock --project tools"
-NODE_RELOCK = "npm install --package-lock-only --ignore-scripts --no-audit --no-fund"
+NODE_RELOCK = "pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile"
 
 
 def _on(modules: Mapping[str, Any], name: str) -> bool:
@@ -476,23 +476,39 @@ def tools_lock_problem(pyproject: str | None, lock: str, *, subset: bool) -> str
     )
 
 
+def pnpm_root_specifiers(lock: str) -> dict[str, str]:
+    """The root importer's devDependencies in a ``pnpm-lock.yaml``, as name to specifier.
+
+    Read line by line, as the file is pnpm's own writing. pnpm writes two YAML documents
+    when ``devEngines`` pins it; the project's is the last."""
+    out: dict[str, str] = {}
+    at: list[str] = []
+    for line in re.split(r"^---\s*$", lock, flags=re.MULTILINE)[-1].splitlines():
+        m = re.fullmatch(r"( *)('[^']*'|\"[^\"]*\"|[^\s:][^:]*):(?: (.*))?", line)
+        if m is None:
+            continue
+        depth = len(m[1]) // 2
+        at = [*at[:depth], m[2].strip("'\"")]
+        if (
+            len(at) == 5
+            and at[:3] == ["importers", ".", "devDependencies"]
+            and at[4] == "specifier"
+        ):
+            out[at[3]] = (m[3] or "").strip().strip("'\"")
+    return out
+
+
 def node_lock_problem(package: str | None, lock: str) -> str:
-    """Why ``package-lock.json`` does not hold ``package.json``'s devDependencies."""
+    """Why ``pnpm-lock.yaml`` does not hold ``package.json``'s devDependencies."""
     if package is None:
         return ""
     try:
         declared = json.loads(package).get("devDependencies") or {}
     except (ValueError, AttributeError):
         return ""
-    try:
-        locked = (json.loads(lock).get("packages") or {}).get("", {}).get(
-            "devDependencies"
-        ) or {}
-    except (ValueError, AttributeError):
-        locked = None
-    if locked == declared:
+    if pnpm_root_specifiers(lock) == declared:
         return ""
-    return f"package-lock.json predates package.json: run `{NODE_RELOCK}`"
+    return f"pnpm-lock.yaml predates package.json: run `{NODE_RELOCK}`"
 
 
 class ToolsLock(UvLockHandler):
@@ -516,11 +532,11 @@ class ToolsLock(UvLockHandler):
         return _retract_lock(plan, entry, path, current)
 
 
-class NodeLock(NpmLockHandler):
-    """``package-lock.json``: the core's npm lock, also stale when its root
+class NodeLock(PnpmLockHandler):
+    """``pnpm-lock.yaml``: the core's pnpm lock, also stale when its root
     devDependencies are not ``package.json``'s; deleted once js-xml is off."""
 
-    name = "node-npm-lock"
+    name = "node-pnpm-lock"
 
     def lock_problem(self, plan: Plan, entry: Entry, path: str) -> str:
         lock = engine.read(plan.product, plan.root, path) or ""

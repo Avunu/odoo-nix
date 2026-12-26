@@ -50,7 +50,7 @@ build = { ab_app = "." }             # the front end: addon = the directory unde
 | --- | --- |
 | `branching` | `"production"`. A project only; an addon repository is refused. |
 | `leave-out` | Addon names `production` omits. Each is also an `exclude-paths` entry in `release-please-config.json`, so a commit that touches only a leave-out addon makes no release and no changelog line. Its name is cut from `modules.txt` on `production`, and `check` fails when a kept addon depends on one that goes. Set it in the project's own `[tool.odoo-nix.releases]`, not in an org profile: `production build` reads it from the released tag's own `pyproject.toml`, so a profile's value would make `check` and `build` disagree. |
-| `build` | The existing [`releases.build`](versioning.md#series-parallel-series-branches-tagged-releases): `npm ci` and `npm run build` in that directory. What the build writes under the addon and git does not track (`static/dist`) is added to `production`. |
+| `build` | The existing [`releases.build`](versioning.md#series-parallel-series-branches-tagged-releases): that directory's frozen install and `build` script, with pnpm for a `pnpm-lock.yaml` and npm otherwise. What the build writes under the addon and git does not track (`static/dist`) is added to `production`. |
 
 `odoo-init --sync` then writes `release-please-config.json`, `.release-please-manifest.json` and `.github/workflows/release.yml`, and a `release-production` pre-commit hook that runs `odoo-nix release production check`. They are [managed files](managed-files.md): never edit them by hand, and never edit `version.txt`, `CHANGELOG.md` or an addon's manifest `version` either.
 

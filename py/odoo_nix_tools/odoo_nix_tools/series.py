@@ -36,7 +36,7 @@ SCHEMA_VERSION = 1
 # are written from the parsed settings instead (context.Gen).
 FILES = (".editorconfig", "eslint.config.cjs", "prettier.config.cjs")
 # odoo-nix's alternative of the top-level exclude: the locks, which their tools write.
-LOCKS = r"(^|/)(uv|flake)\.lock$|(^|/)package-lock\.json$"
+LOCKS = r"(^|/)(uv|flake)\.lock$|(^|/)(package-lock\.json|pnpm-lock\.yaml)$"
 GITHUB = r"^\.github/"
 VSCODE = r"^\.vscode/"
 ESM_STATIC = ("**/static/src/**/*.js", "**/static/tests/**/*.js")
@@ -472,7 +472,7 @@ _PIPELINE: tuple[
             "always",
             ("exclude",),
             "the top-level exclude gains the locks: (^|/)(uv|flake)\\.lock$ and"
-            " (^|/)package-lock\\.json$",
+            " (^|/)(package-lock\\.json|pnpm-lock\\.yaml)$",
         ),
         _always,
         _locks_excluded,

@@ -21,7 +21,7 @@ updated: 2026-12-24
 | `tools/pyproject.toml` | every module with a tool | TOML merge: `[project].dependencies` (the locked tools of the modules that are on), `[tool.uv] package = false`, and `[tool.coverage.run]` and `[tool.coverage.report]` (`tests`) |
 | `tools/uv.lock` | every module with a tool | lock: `uv lock --project tools` |
 | `package.json` | `js-xml` | JSON merge: the `devDependencies` the hooks run |
-| `package-lock.json` | `js-xml` | lock: `npm install --package-lock-only --ignore-scripts --no-audit --no-fund` |
+| `pnpm-lock.yaml` | `js-xml` | lock: `pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile` |
 | `prettier.config.cjs`, `eslint.config.cjs` | `js-xml` | whole |
 | `.vscode/settings.json`, `.vscode/extensions.json` | `ide` | JSONC merge ([Editors](../development/editors.md#the-ide-module)) |
 | `AGENTS.md` (a block at its end), `CLAUDE.md`, `.claude/settings.json` | `ide` with `agents = true` | sentinel block, whole ([Agents](agents.md)) |
@@ -46,9 +46,9 @@ updated: 2026-12-24
 - **Block**: odoo-nix owns the lines between `>>> odoo-nix: <name> (managed) >>>` and `<<< odoo-nix: <name> (managed) <<<` (`<!-- odoo-nix:begin <name> -->` in Markdown) and nothing else in the file. A hand-written line the block now covers is absorbed into it on first opt-in when it is identical to the block's (a `.gitignore` line, an `odoo-nix.url` in `flake.nix` that already names the same URL), and a comment paragraph left empty by that goes too. A `flake.nix` input defined otherwise is refused instead (see [First opt-in](#first-opt-in)).
 - **Merge** (TOML, JSON, JSONC): odoo-nix owns the keys it writes and leaves every other one, its order and its comments alone. A pin you raised by hand in `tools/pyproject.toml` or `package.json` stays (a lower one is raised); a tool you added stays. JSONC files keep their indent, their inline arrays and a missing final newline.
 - **Seed**: written when missing, never rewritten.
-- **Lock**: `tools/uv.lock` and `package-lock.json` are checked against their manifests. `--check` reports a stale lock (exit 1); `--write` reruns the lock command; `--write --offline` names it and runs nothing. Dependabot never moves them: the series data does ([Versioning](versioning.md)).
+- **Lock**: `tools/uv.lock` and `pnpm-lock.yaml` are checked against their manifests. `--check` reports a stale lock (exit 1); `--write` reruns the lock command; `--write --offline` names it and runs nothing. Dependabot never moves them: the series data does ([Versioning](versioning.md)).
 
-Every hook in `.pre-commit-config.yaml` is `language: system` and runs a locked tool, never one from `PATH`: `tools/.venv/bin/<tool>` (from `tools/uv.lock`), `node_modules/.bin/<tool>` (from `package-lock.json`) or `tools/.bin/<tool>` (actionlint, zizmor, shellcheck, nixfmt, statix, deadnix, committed: the Nix tools of the odoo-nix the checkout pins). The dev shell links all three into the checkout and runs `prek install -c .pre-commit-config.yaml`; `-c` keeps prek from running a nested config of an addon.
+Every hook in `.pre-commit-config.yaml` is `language: system` and runs a locked tool, never one from `PATH`: `tools/.venv/bin/<tool>` (from `tools/uv.lock`), `node_modules/.bin/<tool>` (from `pnpm-lock.yaml`) or `tools/.bin/<tool>` (actionlint, zizmor, shellcheck, nixfmt, statix, deadnix, committed: the Nix tools of the odoo-nix the checkout pins). The dev shell links all three into the checkout and runs `prek install -c .pre-commit-config.yaml`; `-c` keeps prek from running a nested config of an addon.
 
 ## First opt-in
 
@@ -108,7 +108,7 @@ The lint and format rules are OCA's own, per series, from the series data each o
 | `github-per-hook` | always | `^.github/` leaves the top-level exclude; each OCA hook excludes it itself, so actionlint, zizmor and check-yaml see `.github/` |
 | `prettier-vscode` | always | prettier skips `^\.vscode/`, so the editor's JSONC keeps its layout |
 | `system-language` | always | every hook is `language: system` and runs the locked executable; `additional_dependencies`, `rev` and `default_language_version` go |
-| `locks-excluded` | always | the top-level exclude gains `uv.lock`, `flake.lock` and `package-lock.json` |
+| `locks-excluded` | always | the top-level exclude gains `uv.lock`, `flake.lock`, `package-lock.json` and `pnpm-lock.yaml` |
 | `esm-static` | series 18.0 and later | eslint parses `static/src/**/*.js` and `static/tests/**/*.js` as ES modules |
 | `pylint-dedupe` | always | a message listed twice in a `.pylintrc*` enable list is written once |
 | `required-author` | `addon-manifest.author = ""` | no `manifest-required-authors`, and `manifest-required-author` is not enabled |

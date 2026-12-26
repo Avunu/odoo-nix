@@ -1112,7 +1112,12 @@ in
         standardsTools = import ../lib/standards/tools.nix {
           inherit pkgs lib;
           base = inputs.nix-devops.lib;
-          inherit (inputs) uv2nix pyproject-nix pyproject-build-systems;
+          inherit (inputs)
+            uv2nix
+            pyproject-nix
+            pyproject-build-systems
+            pnpm2nix
+            ;
           inherit (cfg) workspaceRoot nodejs;
           odooPython = cfg.python;
         };

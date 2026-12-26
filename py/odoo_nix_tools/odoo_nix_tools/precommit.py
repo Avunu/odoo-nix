@@ -2,7 +2,7 @@
 
 Every hook runs a locked executable, so no hook depends on ``PATH`` and the editor, a
 commit from any client, the shell and CI run the same binaries: a tool of
-``tools/uv.lock`` from ``tools/.venv/bin``, one of ``package-lock.json`` from
+``tools/uv.lock`` from ``tools/.venv/bin``, one of ``pnpm-lock.yaml`` from
 ``node_modules/.bin``, and the engine's Nix tools from ``tools/.bin``. The relative
 paths resolve from the repository root, where prek runs hooks.
 

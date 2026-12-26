@@ -11,7 +11,7 @@ name: odoo-release-production
 #    version to `<series>.X.Y.Z` and renames migrations/next/ to that version, so merging the PR puts both on
 #    main;
 # 3. overlay: for a release the run made, `odoo-nix release overlay` builds the front ends `releases.build`
-#    names (npm ci and npm run build) from the tag, with no token, and hands the built files over as an
+#    names (its frozen install and build script) from the tag, with no token, and hands the built files over as an
 #    artifact (main does not track them);
 # 4. production: checks the release, then `odoo-nix release production build` makes ONE commit from the tag's
 #    tree (the addons `leave-out` names taken out, the built files added), whose parent is production's last,
@@ -147,7 +147,7 @@ jobs:
       # and as a wheel, standards-core from Avunu/nix-devops at the revision that lock
       # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
       # App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -269,7 +269,7 @@ jobs:
           node-version: ${{ inputs.node-version }}
           package-manager-cache: false
 
-      - uses: Avunu/nix-devops/.github/actions/standards-install@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -281,7 +281,7 @@ jobs:
           project: py/odoo_nix_tools
           git-sources: Avunu/nix-devops
 
-      # npm ci and npm run build in each directory releases.build names; the files they write under the
+      # The frozen install and the build script in each directory releases.build names; the files they write under the
       # addon, which git does not track (static/dist), are copied to OUT at their repository paths.
       - id: overlay
         name: odoo-nix release overlay
@@ -333,7 +333,7 @@ jobs:
       # every dependency from that revision's py/odoo_nix_tools/uv.lock by hash and as a wheel,
       # standards-core from Avunu/nix-devops at the revision that lock names, with a
       # pinned uv and no uv cache (standards-install's `hardened`). Before the App's token is minted.
-      - uses: Avunu/nix-devops/.github/actions/standards-install@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix

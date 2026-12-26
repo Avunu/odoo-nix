@@ -1,5 +1,5 @@
 # The dev shell is rebuilt when the files its environments are built from change.
-watch_file {{ config_file }} {{ "uv.lock" if lock_dir == "." else lock_dir ~ "/uv.lock" }} {{ "modules.txt" if shape == "project" else ".odoo-series" }} tools/pyproject.toml tools/uv.lock package.json package-lock.json
+watch_file {{ config_file }} {{ "uv.lock" if lock_dir == "." else lock_dir ~ "/uv.lock" }} {{ "modules.txt" if shape == "project" else ".odoo-series" }} tools/pyproject.toml tools/uv.lock package.json pnpm-lock.yaml
 {% if shape == "project" %}
 # Nix reads the submodules while it evaluates the flake (inputs.self.submodules),
 # before the dev shell can check them out: on a fresh clone, check them out first,

@@ -76,7 +76,7 @@ jobs:
     permissions:
       contents: read # the checkout
     steps:
-      - uses: Avunu/nix-devops/.github/actions/clear-runner@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
 
       # A project's flake takes more than a GitHub-hosted runner has free: Nix clones each
       # submodule's full history itself (OCB's alone is many GiB), then builds the shell.
@@ -220,7 +220,7 @@ jobs:
           esac
 
       - if: inputs.nix-cache != ''
-        uses: Avunu/nix-devops/.github/actions/nix-cache@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+        uses: Avunu/nix-devops/.github/actions/nix-cache@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:
           substituters: ${{ secrets.NIX_CACHE_URL }}
           public-keys: ${{ inputs.nix-cache-key }}
@@ -277,7 +277,7 @@ jobs:
         run: nix develop --no-pure-eval -c odoo-nix gate e2e --format github
 
       - if: ${{ !cancelled() }}
-        uses: Avunu/nix-devops/.github/actions/playwright-report@bb1decd64bf49e7ea99f5c1df24d27b223ef7b91 # nix-devops v1.24.0
+        uses: Avunu/nix-devops/.github/actions/playwright-report@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
         with:
           output-dir: .odoo-nix/e2e/report
 

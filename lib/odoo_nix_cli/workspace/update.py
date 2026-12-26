@@ -203,7 +203,7 @@ def sweep_editable_builds(cfg: WorkspaceConfig) -> list[str]:
 def sync_standards(cfg: WorkspaceConfig) -> int:
     """``odoo-init --sync`` from the root: odoo-nix's managed files written,
     what a turned-off module left retracted, retired files deleted, and the
-    standards' own locks (``tools/uv.lock``, ``package-lock.json``) redone.
+    standards' own locks (``tools/uv.lock``, ``pnpm-lock.yaml``) redone.
     Nothing runs, and 0 is the status, for a project that has not opted in
     (``cfg.standards_init`` is None). Its status otherwise: 1 is drift sync
     cannot fix, 2 a configuration it refuses, 3 the environment."""

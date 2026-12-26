@@ -95,7 +95,7 @@ class ProductBuilds(unittest.TestCase):
         p = PRODUCT.pins
         self.assertEqual(p.dir, ".odoo-nix/pins")
         self.assertEqual(dict(p.engine_pinned), {})
-        self.assertEqual(p.lock_paths, ("tools/uv.lock", "package-lock.json"))
+        self.assertEqual(p.lock_paths, ("tools/uv.lock", "pnpm-lock.yaml"))
         self.assertEqual(p.managed_inputs(NS(profile_input="")), ("odoo-nix",))
         self.assertEqual(
             p.managed_inputs(NS(profile_input="github:Avunu/odoo-standards-profile")),
