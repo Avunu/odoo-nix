@@ -224,7 +224,7 @@ let
     "/web/filestore/" = mkIf (xSendfile && dataDir != null) (
       nginx.internal { alias = "${dataDir}/filestore/"; }
     );
-    "~* /web/static/" = proxy {
+    "/web/static/" = proxy {
       pass = "http://odoo";
       extraConfig = ''
         proxy_cache_valid 200 60m;
