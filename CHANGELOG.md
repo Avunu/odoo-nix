@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.0.0](https://github.com/Avunu/odoo-nix/compare/v3.8.2...v4.0.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **node:** a repository's root package-lock.json is replaced by pnpm-lock.yaml. Run `npm` commands there as `pnpm`.
+
+### Features
+
+* **node:** lock the lint tools with pnpm ([#272](https://github.com/Avunu/odoo-nix/issues/272)) ([94b711f](https://github.com/Avunu/odoo-nix/commit/94b711f110f97108ef41758fafbcbf038284c754))
+
+
+### Bug Fixes
+
+* **standards:** let odoo-nix 4 build against its own test profile ([#274](https://github.com/Avunu/odoo-nix/issues/274)) ([e32c651](https://github.com/Avunu/odoo-nix/commit/e32c651926b2e4755bd79a1554180eea8d96756d))
+
 ## [3.8.2](https://github.com/Avunu/odoo-nix/compare/v3.8.1...v3.8.2) (2026-12-26)
 
 
