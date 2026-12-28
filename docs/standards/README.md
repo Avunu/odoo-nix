@@ -54,7 +54,7 @@ An addon repository must already be in addons mode (a tracked `flake.nix`, and a
 | `odoo-nix config <key>` | one resolved value: `modules.ci`, `commits.subject-length`, `series`, `profile.name` |
 | `odoo-nix gate lint`, `odoo-nix gate test` | the CI gates, run the way CI runs them ([CI](ci.md)) |
 | `odoo-nix check manifests\|icons\|submodules` | the lint gate's checks no pre-commit hook makes |
-| `odoo-nix readme` | the root README's blocks, as CI refreshes them after each merge ([READMEs](readme.md)) |
+| `odoo-nix readme` | the root README's blocks, as CI refreshes them after each merge ([READMEs](addon-readmes.md)) |
 | `odoo-nix ratchet coverage` | the coverage floor only rises |
 | `odoo-nix policy --commit-msg-file F` / `--pr` | the commit-msg hook and the `pr-policy` check |
 | `odoo-nix ci <step>` | the steps the reusable workflows call |
