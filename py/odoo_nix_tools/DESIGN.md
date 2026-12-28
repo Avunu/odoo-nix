@@ -458,7 +458,7 @@ Notes on values:
   `# >>> odoo-nix: module sources (managed) >>>`/`# <<< odoo-nix: module sources <<<`,
   `# >>> odoo-nix: sdist build deps (managed) >>>`/`# <<< odoo-nix: sdist build deps (managed) <<<`
   (`lib/oca_sources.py:44-47`, `templates/addons/nix/pyproject.toml`, project B's `pyproject.toml`).
-  Owned names are kebab-case without spaces (`inputs`, `dev-shell`, `addons-table`).
+  Owned names are kebab-case without spaces (`inputs`, `dev-shell`, `addons`).
 - **Caller glob `odoo-*`** matches the five reusable workflows; `fleet-audit.yml` is called only by the profile
   repository and is not a skew row.
 - **Pins dir** `.odoo-nix/pins`: one gitignored runtime directory in both shapes (addons mode already ignores
@@ -939,7 +939,7 @@ profile. Strategies are core §5. Every entry lives in `data/manifest.d/<nn>-<ar
 | **dependabot** (GH) | P, A | on / on | `.github/dependabot.yml` (whole, `yaml`, local region `updates`) | core `auto-merge` true, `auto-merge-policy` "decision-table", `update-branches` false; `schedule` "weekly", `cooldown-days` 7, `target-branches` [] (→ `[integration-branch]`) | — |
 | **ci** (GH) | P, A | on / on | `.github/workflows/{ci,pr-policy,deps}.yml` (whole, `yaml`); `release.yml` when releases is live | core `github-app`, `schedules`; `runs-on` `["ubuntu-latest"]`, `test-timeout-minutes` 60, `project-update` `"0 6 * * 1"` (P only) | — |
 | **repo-policy** (GH) | P, A | off / on | none (`odoo-nix repo apply`) | core params | — |
-| **readme** | P, A | off / on | root `README.md` block `addons-table` (sentinel, `comment: html`, anchor `eof`, `when: cfg.readme["addons-table"]`) | `addons-table` false, `required` true | — |
+| **readme** | P, A | off / on | A: root `README.md` (seed, the empty blocks); `odoo-nix readme` renders them (`readme.py`), not sync | `required` true, `title` "", `tagline` "" | — |
 | **icons** | P, A | off / on | none (`odoo-nix check icons`) | `min-size` 128, `max-bytes` 102400, `src-icon` "templates/addon-icon.png" (in the profile directory) | `tools.maintainer-tools` (`oca-gen-addon-icon`) |
 
 Shape gating: `releases` and `packaging` are inert in a project (every entry has `when: shape == "addons"`;
@@ -1169,8 +1169,14 @@ no `tags.json`. In a project, `integration_bypass` is `[]` (§2.2). Required che
 
 `checks`: every installable addon has `README.md` or `README.rst` (`readme.required`); 4 of the 37 fleet addons
 lack one (`edi_purchase_order_import`, `shopfloor_mobile_base_theme_carbon`, `fleet_vehicle_simplify`,
-`repair_service_productivity`), project B 1 of 4. Optional root block
-`addons-table`: `| [name](name/README.md) | summary | license |` rows from manifests, sorted.
+`repair_service_productivity`), project B 1 of 4.
+
+An addon repository's root `README.md` has the managed blocks `header`, `addons`, `installation`, `support`,
+`development` and `license` (`readme.py`; they replace the `addons-table` block, 2026-12-28). An addon's section
+holds the first paragraph under the title of its own README. The blocks are not sync's: `odoo-release-please.yml`'s
+`readme` job renders them after each merge and opens a pull request, because a block written in every pull request
+would conflict in each port to a series with other addons, and because the series ruleset takes pull requests only,
+the App's too. `checks` holds a pull request to what the job needs: the markers, and an overview per addon.
 
 #### icons
 
@@ -1392,8 +1398,8 @@ used). Without these items a hand-edited `tools/pyproject.toml` or `package.json
 `envrc.j2`, `flake/inputs.nix.j2`, `gitignore/dev-shell.j2`, `editorconfig.j2`, `ruff.toml.j2`, `pylintrc.j2`, `pylintrc-mandatory.j2`,
 `pre-commit-config.yaml.j2`, `prettier.config.cjs.j2`, `eslint.config.cjs.j2`, `ide/settings.json.j2`,
 `ide/extensions.json.j2`, `checklog-odoo.cfg.j2`, `committed.toml.j2`, `github/dependabot.yml.j2`,
-`github/zizmor.yml.j2`, `github/workflows/{ci,pr-policy,release,deps}.yml.j2`, `readme/addons-table.md.j2`,
-`git-blame-ignore-revs.j2`. `overridable: true` on `editorconfig`, `github/zizmor.yml` and the readme block.
+`github/zizmor.yml.j2`, `github/workflows/{ci,pr-policy,release,deps}.yml.j2`, `readme/*.md.j2`,
+`git-blame-ignore-revs.j2`. `overridable: true` on `editorconfig`, `github/zizmor.yml`.
 
 ---
 
@@ -1617,7 +1623,7 @@ override `releases.version-scheme.default` = `"odoo-series"`. `org-extra`: none.
 | `[dependabot]` `auto-merge-policy = "all"`, `update-branches = true` | core | valid |
 | `[ci] runs-on`, `[ci.github-app]` `app-id`, `private-key` | product + core | valid. `app-id` names the Actions variable (`AVUNU_CI_APP_ID`), which holds the App's **client ID** (`mirror.yml:43` passes it as `client-id`); the callers pass it as `client-id` too (§6.4) |
 | `[repo-policy]` `enable`, `required-approvals = 0` | core | **missing** `release-bypass = "integration:<numeric App id>"`: under `develop+series` the bump push and the fast-forward use the App token, and both rulesets need that actor (core §7.3). The numeric App id is a different value from the client ID in `AVUNU_CI_APP_ID` and is in no file read; the profile must add it |
-| `[readme]` `enable`, `addons-table` | product | valid |
+| `[readme]` `enable` | product | valid |
 | `[icons] enable` | product | valid |
 | `[[retire]] paths = [".github/workflows/mirror.yml"], module = "releases"` | core `retire-item` | valid |
 

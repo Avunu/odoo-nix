@@ -1,17 +1,12 @@
 {
-  "$comment": "readme (DESIGN.md §3.1): the optional addons table at the end of the root README.md, a sentinel block. Addon repositories (DESIGN.md §3.2): the files addons mode's externalSources replaces.",
+  "$comment": "readme (DESIGN.md §3.1): an addon repository without a root README.md starts with one that holds the managed blocks' markers; `odoo-nix readme` fills them, not sync. Addon repositories (DESIGN.md §3.2): the files addons mode's externalSources replaces.",
   "entries": [
     {
       "path": "README.md",
-      "template": "readme/addons-table.md.j2",
-      "strategy": "sentinel",
+      "template": "readme/seed.md.j2",
+      "strategy": "seed",
       "module": "readme",
-      "when": "cfg.readme['addons-table']",
-      "block": "addons-table",
-      "anchor": "eof",
-      "comment": "html",
-      "uses": ["readme.addons-table"],
-      "overridable": true
+      "when": "shape == 'addons'"
     }
   ],
   "retire": [

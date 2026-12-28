@@ -36,7 +36,7 @@ updated: 2026-12-24
 | `.github/workflows/deps.yml` | `ci` | whole |
 | `.github/workflows/release.yml` | `releases` | whole, only where the checkout has a release branch, or a project releases to `production` |
 | `release-please-config.json`, `.release-please-manifest.json` | `releases` | whole, no header; under `series` and `production` |
-| `README.md` | `readme` with `addons-table` | block `addons-table` at the end; overridable |
+| `README.md` | `readme`, in an addon repository | seed, with the blocks CI fills after each merge ([READMEs](addon-readmes.md)) |
 
 "Overridable" means an org profile's `templates/` may replace the template ([Profiles](profiles.md#an-organisations-profile)).
 

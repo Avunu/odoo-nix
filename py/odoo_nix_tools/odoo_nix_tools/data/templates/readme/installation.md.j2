@@ -1,0 +1,21 @@
+## Installation
+
+In a project built with [odoo-nix](https://github.com/Avunu/odoo-nix):
+
+```sh
+odoo module add {{ repo }} {{ branch }}
+```
+
+Anywhere else, clone the repository and add it to your `addons_path`:
+
+```sh
+git clone --branch {{ branch }} https://github.com/{{ repo }}.git
+```
+{% if releases %}
+
+Each addon is also a zip and a wheel on the [releases page](https://github.com/{{ repo }}/releases).
+{% endif %}
+{% if sources %}
+
+The addons build on others from {% for source in sources %}{% if not loop.first %}{{ " and " if loop.last else ", " }}{% endif %}[{{ source }}](https://github.com/{{ source }}){% endfor %}. Each addon's `__manifest__.py` lists what it needs.
+{% endif %}

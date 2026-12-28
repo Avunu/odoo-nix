@@ -78,7 +78,13 @@ SUB_KEY = "secrets.SUBMODULE_PRIVATE_KEY"
 CACHES = ("actions/cache", "magic-nix-cache-action", "cache-nix-action")
 HARDENED = {
     "odoo-release.yml": {"release"},
-    "odoo-release-please.yml": {"release-please", "sync", "upload", "release-branch"},
+    "odoo-release-please.yml": {
+        "release-please",
+        "sync",
+        "upload",
+        "release-branch",
+        "readme",
+    },
     "odoo-release-production.yml": {"release-please", "versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
     "odoo-port.yml": {"port", "status"},
@@ -86,7 +92,7 @@ HARDENED = {
 # The jobs that install odoo-nix-tools (upload runs gh alone).
 INSTALLERS = {
     "odoo-release.yml": {"release"},
-    "odoo-release-please.yml": {"release-please", "sync", "release-branch"},
+    "odoo-release-please.yml": {"release-please", "sync", "release-branch", "readme"},
     "odoo-release-production.yml": {"versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
     "odoo-port.yml": {"port", "status"},

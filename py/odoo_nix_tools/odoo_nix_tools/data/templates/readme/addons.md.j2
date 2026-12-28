@@ -1,0 +1,9 @@
+## Addons
+{% for addon in addons %}
+
+### [{{ addon.title }}]({{ addon.path }}/README.md)
+
+`{{ addon.name }}`
+
+{{ addon.overview }}
+{% endfor %}

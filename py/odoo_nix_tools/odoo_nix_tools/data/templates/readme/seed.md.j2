@@ -1,0 +1,7 @@
+{% for name in ("header", "addons", "installation", "support", "development", "license") %}
+<!-- odoo-nix:begin {{ name }} -->
+<!-- odoo-nix:end {{ name }} -->
+{% if not loop.last %}
+
+{% endif %}
+{% endfor %}

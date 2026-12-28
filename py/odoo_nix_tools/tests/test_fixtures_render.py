@@ -49,7 +49,6 @@ DEV_SHELL_BLOCKS = (
     ("flake.nix", "# >>> odoo-nix: inputs (managed) >>>"),
     (".gitignore", "# >>> odoo-nix: dev-shell (managed) >>>"),
 )
-README_BLOCK = ("README.md", "<!-- odoo-nix:begin addons-table -->")
 AGENTS_BLOCK = ("AGENTS.md", "<!-- odoo-nix:begin agents -->")
 IDE_LEAF = '"python.languageServer": "None"'
 IDE_EXTENSION = "charliermarsh.ruff"
@@ -84,8 +83,6 @@ class Matrix(SyncCase):
                     files = set(before)
                     for path, marker in DEV_SHELL_BLOCKS:
                         self.assertIn(marker, before[path].decode(), path)
-                    has_readme_block = README_BLOCK[1] in before["README.md"].decode()
-                    self.assertEqual(has_readme_block, profile == "example-org")
                     has_agents = (
                         AGENTS_BLOCK[1] in before.get("AGENTS.md", b"").decode()
                     )
@@ -336,7 +333,7 @@ class Matrix(SyncCase):
                 self.assertFalse(
                     left & (WHOLE | MERGED | LOCKS), left & (WHOLE | MERGED | LOCKS)
                 )
-                # The README block and the editor leaves go; dev-shell's blocks and
+                # The README is never sync's, and the editor leaves go; dev-shell's blocks and
                 # the leaves the dev shell seeds stay.
                 self.assertEqual(
                     files["README.md"],
