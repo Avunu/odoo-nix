@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.1.0](https://github.com/Avunu/odoo-nix/compare/v4.0.0...v4.1.0) (2026-12-28)
+
+
+### Features
+
+* **standards:** render an addon repository's root README from its addons ([#277](https://github.com/Avunu/odoo-nix/issues/277)) ([9e80385](https://github.com/Avunu/odoo-nix/commit/9e803855a3d2def2302f85057d317311cd65754f))
+
+
+### Bug Fixes
+
+* **deps:** bump the github-actions group with 3 updates ([#275](https://github.com/Avunu/odoo-nix/issues/275)) ([0f51852](https://github.com/Avunu/odoo-nix/commit/0f51852ab6f0074c471474813c677df681e3aad0))
+
 ## [4.0.0](https://github.com/Avunu/odoo-nix/compare/v3.8.2...v4.0.0) (2026-12-26)
 
 
