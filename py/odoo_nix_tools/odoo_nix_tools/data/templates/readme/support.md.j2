@@ -1,0 +1,13 @@
+## Support
+
+{% if docs_url %}
+- Documentation: [{{ docs_label }}]({{ docs_url }})
+{% endif %}
+{% if support_url %}
+- Help and bug reports: {{ support_url }}
+{% else %}
+- Bug reports and questions: [GitHub issues](https://github.com/{{ repo }}/issues)
+{% endif %}
+{% if email %}
+- E-mail: <{{ email }}>
+{% endif %}

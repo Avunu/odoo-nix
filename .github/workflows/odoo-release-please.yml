@@ -22,7 +22,10 @@ name: odoo-release-please
 #    moves `<series>-release`, which projects follow, to the release, unless an addon still
 #    has scripts in migrations/next (`odoo-nix release check`). Where the branch does not
 #    exist, step 1 creates it at the series head, so no project that follows the series goes
-#    back when it switches.
+#    back when it switches;
+# 7. readme: where README.md has odoo-nix's managed blocks, renders them from the addons and
+#    opens a pull request with what changed, which merges by itself when its checks are
+#    green.
 #
 # Every write uses the CI App's token: a GITHUB_TOKEN PR starts no CI, and the App's
 # pushes and PR do. `repackage: <tag>` (workflow_dispatch) builds one release's files
@@ -30,7 +33,7 @@ name: odoo-release-please
 #
 # The runner. Every job runs on GitHub-hosted ubuntu-latest, whatever `runs-on` says (it is
 # ignored). The jobs that hold the CI App's private key (release-please, sync, upload,
-# release-branch) run only odoo-nix's own tooling (installed hash-locked, from Avunu/odoo-nix
+# release-branch, readme) run only odoo-nix's own tooling (installed hash-locked, from Avunu/odoo-nix
 # only, before the token is minted, with no uv cache), release-please, gh and git. repackage,
 # whose plan upload trusts, and package, whose files upload attaches with the App's token, run
 # there too, so no shared self-hosted runner, where an earlier job of any repository can leave
@@ -56,7 +59,7 @@ on:
       runs-on:
         description: >-
           Ignored, kept for the callers that pass it: every job runs on ubuntu-latest. The
-          jobs that hold the CI App's key (release-please, sync, upload, release-branch),
+          jobs that hold the CI App's key (release-please, sync, upload, release-branch, readme),
           repackage, whose plan upload trusts, and package, whose files upload attaches.
         type: string
         default: '["ubuntu-latest"]'
@@ -555,3 +558,121 @@ jobs:
           sha: ${{ steps.release.outputs.sha }}
           tag: ${{ steps.release.outputs.tag }}
           token: ${{ steps.app-token.outputs.token }}
+
+  # 7. The root README's managed blocks (odoo_nix_tools.readme), in a pull request of their
+  # own: the series branch takes nothing else, the App's pushes included. Nothing waits for it.
+  readme:
+    name: readme
+    if: inputs.repackage == ''
+    # Holds the CI App's key: always a fresh GitHub-hosted runner, whatever runs-on says, never
+    # a shared self-hosted one, where an earlier job of any repository can leave state behind.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # the checkout; every write uses the App's token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.series-branch }}
+          persist-credentials: false
+
+      # This job holds the CI App's key, so nothing it installs is resolved at run time:
+      # odoo-nix-tools from Avunu/odoo-nix alone, at the full revision the series branch's
+      # flake.lock pins, every dependency from that revision's py/odoo_nix_tools/uv.lock by hash
+      # and as a wheel, standards-core from Avunu/nix-devops at the revision that lock
+      # names, with a pinned uv and no uv cache (standards-install's `hardened`). Before the
+      # App's token is minted.
+      - uses: Avunu/nix-devops/.github/actions/standards-install@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
+        with:
+          cli: odoo-nix
+          engine-input: odoo-nix
+          env-prefix: ODOO_NIX
+          install-spec: >-
+            odoo-nix-tools @ git+https://github.com/{owner}/{repo}@{rev}#subdirectory=py/odoo_nix_tools
+          hardened: "true"
+          source: Avunu/odoo-nix
+          project: py/odoo_nix_tools
+          git-sources: Avunu/nix-devops
+
+      # Renders templates over the manifests and READMEs, read as data: no code of the
+      # repository's runs.
+      - id: render
+        name: Render the README's managed blocks
+        run: |
+          set -euo pipefail
+          odoo-nix readme
+          if git diff --quiet -- README.md; then changed=false; else changed=true; fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "method=$(odoo-nix config --json repo-policy.merge-methods | jq -r '.[0] // "squash"')" >> "$GITHUB_OUTPUT"
+
+      - id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # One branch per series, replaced when the README moved on (a lease on what was read
+      # here, so a push in between is refused), and its pull request closed when the series
+      # branch no longer needs it. Its name does not end in `.0`, which the series ruleset
+      # matches. `chore`: the README is each series' own, so it is never ported.
+      - id: pr
+        name: Open or update the README's pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          SLUG: ${{ steps.app-token.outputs.app-slug }}
+          SERIES_BRANCH: ${{ inputs.series-branch }}
+          CHANGED: ${{ steps.render.outputs.changed }}
+        run: |
+          set -euo pipefail
+          branch="standards/readme-${SERIES_BRANCH//./-}"
+          url="$(gh pr list --repo "$REPO" --state open --base "$SERIES_BRANCH" --head "$branch" \
+            --json url,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].url // ""')"
+          if [ "$CHANGED" != true ]; then
+            if [ -n "$url" ]; then
+              gh pr close "$url" --delete-branch --comment "README.md on \`$SERIES_BRANCH\` is up to date."
+            fi
+            echo "README.md is up to date"
+            exit 0
+          fi
+          GIT_CONFIG_COUNT=1
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          echo "::add-mask::$GIT_CONFIG_VALUE_0"
+          old="$(git ls-remote origin "refs/heads/$branch" | cut -f1)"
+          if [ -n "$old" ]; then
+            git fetch -q --depth=1 origin "$old"
+          fi
+          if [ -n "$old" ] && [ -n "$url" ] && git diff --quiet "$old" -- README.md; then
+            sha="$old"
+            echo "$url already has this README"
+          else
+            id="$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)"
+            git -c user.name="${SLUG}[bot]" -c user.email="${id}+${SLUG}[bot]@users.noreply.github.com" \
+              commit -q -m "chore: refresh the README" -- README.md
+            git push --force-with-lease="refs/heads/$branch:$old" origin "HEAD:refs/heads/$branch"
+            sha="$(git rev-parse HEAD)"
+          fi
+          if [ -z "$url" ]; then
+            url="$(gh pr create --repo "$REPO" --base "$SERIES_BRANCH" --head "$branch" \
+              --title "chore: refresh the README" \
+              --body "The managed blocks of \`README.md\`, rendered from the addons on \`$SERIES_BRANCH\` (\`odoo-nix readme\`). An addon's section is the first paragraph of its own README: change it there.")"
+          fi
+          {
+            echo "url=$url"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
+
+      # Only the commit this job read or pushed (--head-sha).
+      - if: steps.pr.outputs.url != ''
+        name: Auto-merge, where required checks protect the series branch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          SERIES_BRANCH: ${{ inputs.series-branch }}
+          METHOD: ${{ steps.render.outputs.method }}
+          HEAD_SHA: ${{ steps.pr.outputs.sha }}
+        run: odoo-nix ci enable-automerge --pr-url "$PR_URL" --integration "$SERIES_BRANCH" --merge-method "$METHOD" --head-sha "$HEAD_SHA"

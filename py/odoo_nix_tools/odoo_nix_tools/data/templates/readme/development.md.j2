@@ -1,0 +1,10 @@
+## Development
+
+```sh
+direnv allow         # or: nix develop --no-pure-eval
+devenv up            # PostgreSQL, Odoo and Mailpit
+odoo db provision    # a database with every addon here installed
+odoo test {{ addons[0].name if addons else "<addon>" }}
+```
+
+Pull requests go to `{{ integration }}`.{{ " The managed files, checks and release flow are described in the [standards documentation](" ~ dev_docs_url ~ ")." if dev_docs_url else "" }}

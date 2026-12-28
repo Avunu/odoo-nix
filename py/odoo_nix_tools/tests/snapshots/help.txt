@@ -19,6 +19,7 @@ commands:
     policy        the commit-msg hook and the pr-policy check
     profile       show the resolved profile, validate an org profile, list the built-ins
     ratchet       the coverage floor only rises
+    readme        render the root README's managed blocks from the addons
     release       the release flows' steps: sync, check, unreleased, package (series); versions,
                   overlay, production (production); rehearse (both)
     repo          repository settings, rulesets, the scorecard, rollouts and the fleet

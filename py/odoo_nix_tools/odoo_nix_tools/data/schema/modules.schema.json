@@ -562,7 +562,7 @@
       "readme": {
         "type": "object",
         "additionalProperties": false,
-        "description": "A README per addon, and an optional addons table in the root README.md.",
+        "description": "A README per addon, and the root README.md's managed blocks in an addon repository.",
         "properties": {
           "enable": {
             "type": "boolean",
@@ -571,7 +571,17 @@
           "addons-table": {
             "type": "boolean",
             "default": false,
-            "description": "Keep a table of the addons in the root README.md."
+            "description": "Does nothing since 4.1: the root README has a section per addon instead."
+          },
+          "title": {
+            "type": "string",
+            "default": "",
+            "description": "The root README's title (default: the repository's name)."
+          },
+          "tagline": {
+            "type": "string",
+            "default": "",
+            "description": "One line under the root README's title."
           },
           "required": {
             "type": "boolean",

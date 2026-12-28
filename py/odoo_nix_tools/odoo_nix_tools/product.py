@@ -8,7 +8,7 @@ context and the gates (``context``), the managed files' handlers (``groups``,
 and the fixtures (``fixtures``); the release flow (``release``: the ``odoo-series``
 scheme, the manifest release tool, the branching models), the pull-request rules
 (``policy``) and the Dependabot decision table (``verdict``) are wired in; the sentinel
-blocks (``flake.nix`` inputs, ``.gitignore``, the README table) and the editor files
+blocks (``flake.nix`` inputs, ``.gitignore``) and the editor files
 (jsonc-merge) are the core's handlers over ``data/manifest.d``. Stage O8: the ``repo``
 commands' hooks (``fleet``): a fleet entry's app layer, the per-series release ruleset
 and a project's integration ruleset without bypass, the audit rows A12/A13 and the

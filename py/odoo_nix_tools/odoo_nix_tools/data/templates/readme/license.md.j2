@@ -1,0 +1,7 @@
+## License
+
+{{ license }}{{ ", Copyright (c) " ~ copyright_holder if copyright_holder else "" }}{{ " → [LICENSE](LICENSE)" if license_file else "" }}
+{% if other_licenses %}
+
+Except {% for name, other in other_licenses %}{% if not loop.first %}{{ " and " if loop.last else ", " }}{% endif %}`{{ name }}`: {{ other or "none stated" }}{% endfor %}.
+{% endif %}

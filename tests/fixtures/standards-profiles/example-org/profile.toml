@@ -90,7 +90,6 @@ enable = true
 
 [readme]
 enable = true
-addons-table = true
 
 [icons]
 enable = true

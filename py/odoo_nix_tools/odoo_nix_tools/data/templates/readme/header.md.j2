@@ -1,0 +1,24 @@
+<div align="center">
+
+{% if logo %}
+<img src="{{ logo }}" width="80" alt="">
+
+{% endif %}
+# {{ title }}
+
+{% if tagline %}
+{{ tagline }}
+
+{% endif %}
+{% if ci %}
+[![CI](https://github.com/{{ repo }}/actions/workflows/ci.yml/badge.svg?branch={{ integration }})](https://github.com/{{ repo }}/actions/workflows/ci.yml)
+{% endif %}
+{% if license and license_file %}
+[![License: {{ license }}]({{ license_badge }})](LICENSE)
+{% endif %}
+[![Odoo {{ series }}]({{ odoo_badge }})](https://github.com/odoo/odoo/tree/{{ series }})
+{% if docs_url %}
+[![Documentation]({{ docs_badge }})]({{ docs_url }})
+{% endif %}
+
+</div>

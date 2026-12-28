@@ -34,7 +34,7 @@ from standards_core.scaffold import engine
 from standards_core.scaffold.engine import Item
 from standards_core.scaffold.handlers import PnpmLockHandler, UvLockHandler
 
-from odoo_nix_tools import discover, release, series
+from odoo_nix_tools import discover, readme, release, series
 
 if TYPE_CHECKING:
     from standards_core.common.config import Resolved
@@ -240,6 +240,12 @@ def notices(plan: Plan) -> list[str]:
             f"{facts['config_file']}: [dependency-groups].dev lists ruff; hooks and the"
             " editor use tools/.venv/bin/ruff (drop it there)"
         )
+    readme_cfg = plan.ctx.cfg.get("readme") or {}
+    if _on(modules, "readme") and readme_cfg.get("addons-table"):
+        out.append(
+            "readme.addons-table does nothing now: an addon repository's root README has"
+            " a section per addon (odoo-nix readme); remove the key and the old block"
+        )
     if _on(modules, "ide") and facts.get("vscode", {}).get("settings"):
         text = _read(plan.root, ".vscode/settings.json") or ""
         if _PYTHON_ENVS.search(text):
@@ -306,6 +312,11 @@ def checks(plan: Plan) -> list[Item]:
                         "readme",
                     )
                 )
+    if _on(modules, "readme"):
+        out += [
+            _item(path, problem, "readme")
+            for path, problem in readme.problems(plan.product, plan.root, facts)
+        ]
     if _on(modules, "ci") and shape == "project":
         for sub in facts["submodules"]:
             if not discover.on_series(sub, facts["series"]):
