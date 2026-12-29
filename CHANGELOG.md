@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.2.0](https://github.com/Avunu/odoo-nix/compare/v4.1.0...v4.2.0) (2026-12-29)
+
+
+### Features
+
+* **standards:** the addons block on the documentation page too ([#278](https://github.com/Avunu/odoo-nix/issues/278)) ([bbbef15](https://github.com/Avunu/odoo-nix/commit/bbbef151b14e08c344414947418f39e42392603f))
+
 ## [4.1.0](https://github.com/Avunu/odoo-nix/compare/v4.0.0...v4.1.0) (2026-12-28)
 
 
