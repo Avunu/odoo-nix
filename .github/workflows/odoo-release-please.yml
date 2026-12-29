@@ -601,7 +601,7 @@ jobs:
         run: |
           set -euo pipefail
           odoo-nix readme
-          if git diff --quiet -- README.md; then changed=false; else changed=true; fi
+          if git diff --quiet -- README.md docs/README.md; then changed=false; else changed=true; fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
           echo "method=$(odoo-nix config --json repo-policy.merge-methods | jq -r '.[0] // "squash"')" >> "$GITHUB_OUTPUT"
 
@@ -643,23 +643,25 @@ jobs:
           export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
           echo "::add-mask::$GIT_CONFIG_VALUE_0"
           old="$(git ls-remote origin "refs/heads/$branch" | cut -f1)"
+          # The ones there are: git commit refuses a path it does not know.
+          mapfile -t files < <(git ls-files -- README.md docs/README.md)
           if [ -n "$old" ]; then
             git fetch -q --depth=1 origin "$old"
           fi
-          if [ -n "$old" ] && [ -n "$url" ] && git diff --quiet "$old" -- README.md; then
+          if [ -n "$old" ] && [ -n "$url" ] && git diff --quiet "$old" -- "${files[@]}"; then
             sha="$old"
             echo "$url already has this README"
           else
             id="$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)"
             git -c user.name="${SLUG}[bot]" -c user.email="${id}+${SLUG}[bot]@users.noreply.github.com" \
-              commit -q -m "chore: refresh the README" -- README.md
+              commit -q -m "chore: refresh the README" -- "${files[@]}"
             git push --force-with-lease="refs/heads/$branch:$old" origin "HEAD:refs/heads/$branch"
             sha="$(git rev-parse HEAD)"
           fi
           if [ -z "$url" ]; then
             url="$(gh pr create --repo "$REPO" --base "$SERIES_BRANCH" --head "$branch" \
               --title "chore: refresh the README" \
-              --body "The managed blocks of \`README.md\`, rendered from the addons on \`$SERIES_BRANCH\` (\`odoo-nix readme\`). An addon's section is the first paragraph of its own README: change it there.")"
+              --body "The managed blocks of \`README.md\` and \`docs/README.md\`, rendered from the addons on \`$SERIES_BRANCH\` (\`odoo-nix readme\`). An addon's section is the first paragraph of its own README: change it there.")"
           fi
           {
             echo "url=$url"

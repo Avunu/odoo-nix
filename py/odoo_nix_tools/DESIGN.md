@@ -1177,6 +1177,7 @@ holds the first paragraph under the title of its own README. The blocks are not 
 `readme` job renders them after each merge and opens a pull request, because a block written in every pull request
 would conflict in each port to a series with other addons, and because the series ruleset takes pull requests only,
 the App's too. `checks` holds a pull request to what the job needs: the markers, and an overview per addon.
+`docs/README.md` can hold the `addons` block as well, its headings linked to `docs/<addon>.md` where there is one.
 
 #### icons
 
