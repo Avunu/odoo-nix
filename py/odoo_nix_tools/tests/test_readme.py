@@ -124,6 +124,41 @@ class Command(SyncCase):
                 self.assertEqual(code, 1, out)
                 self.assertIn(want, out)
 
+    def test_the_docs_page_has_the_addons_too(self) -> None:
+        page = (
+            "---\ntitle: T\n---\n\nOurs.\n\n<!-- odoo-nix:begin addons -->\n"
+            "<!-- odoo-nix:end addons -->\n\n## Ours too\n"
+        )
+        root = self.addons(
+            {"docs/README.md": page, "docs/fixture_a.md": "# Fixture A\n"}
+        )
+        self.check(root)
+        self.assertEqual(self.readme(root, "--check")[0], 1)
+        self.assertEqual(self.readme(root)[0], 0)
+        text = (root / "docs/README.md").read_text()
+        self.assertTrue(text.startswith("---\ntitle: T\n---\n\nOurs.\n"))
+        self.assertTrue(text.endswith("<!-- odoo-nix:end addons -->\n\n## Ours too\n"))
+        self.assertIn("(fixture_a.md)\n\n`fixture_a`\n\nDoes one thing", text)
+        self.assertIn("[the other](../fixture_b/README.md)", text)
+        self.assertIn("[below](fixture_a.md#why)", text)
+        self.assertIn("(../fixture_b/README.md)\n\n`fixture_b`", text)
+        self.assertIn(
+            "\n\n<!-- prettier-ignore-end -->\n\n<!-- odoo-nix:end addons -->", text
+        )
+        self.assertNotIn("prettier", (root / "README.md").read_text())
+        self.assertEqual(self.readme(root, "--check")[0], 0)
+
+    def test_the_docs_page_alone(self) -> None:
+        page = "<!-- odoo-nix:begin addons -->\n<!-- odoo-nix:end addons -->\n"
+        root = self.addons({"README.md": "# Mine\n", "docs/README.md": page})
+        self.assertEqual(self.readme(root)[0], 0)
+        self.assertEqual((root / "README.md").read_text(), "# Mine\n")
+        self.assertIn("`fixture_a`", (root / "docs/README.md").read_text())
+        root = self.addons({"README.md": "# Mine\n", "docs/README.md": page * 2})
+        code, out = self.check(root, ok=False)
+        self.assertEqual(code, 1, out)
+        self.assertIn("docs/README.md", out)
+
     def test_the_old_table_key_gives_a_notice(self) -> None:
         root = self.addons()
         self.assertNotIn("addons-table", self.check(root)[1])

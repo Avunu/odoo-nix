@@ -1,6 +1,7 @@
 """``odoo-nix readme [--check]``: render the managed blocks of an addon repository's root
 ``README.md`` (``readme.py``): the header, a section per addon with the addon's own overview,
-the installation, support, development and license.
+the installation, support, development and license. ``docs/README.md`` can hold the block
+with the addons too.
 
 The release workflow's ``readme`` job runs it after each merge and opens a pull request with
 the result, so a contributor never has to: run it to see how an overview reads. A README
@@ -34,21 +35,21 @@ def run(args: argparse.Namespace) -> int:
     found = (
         readme.rendered(product, root, rc.cfg, rc.modules, rc.facts)
         if rc.modules.get("readme")
-        else None
+        else {}
     )
-    if found is None:
+    if not found:
         print(f"{readme.PATH}: no managed blocks")
-        return CLEAN
-    current, wanted = found
-    if current == wanted:
-        print(f"{readme.PATH}: ok")
-        return CLEAN
-    if args.check:
-        print(f"{readme.PATH}: the managed blocks differ (odoo-nix readme writes them)")
-        return DRIFT
-    (root / readme.PATH).write_text(wanted, encoding="utf-8")
-    print(f"{readme.PATH}: written")
-    return CLEAN
+    code = CLEAN
+    for path, (current, wanted) in found.items():
+        if current == wanted:
+            print(f"{path}: ok")
+        elif args.check:
+            print(f"{path}: the managed blocks differ (odoo-nix readme writes them)")
+            code = DRIFT
+        else:
+            (root / path).write_text(wanted, encoding="utf-8")
+            print(f"{path}: written")
+    return code
 
 
 def register(sub: argparse._SubParsersAction, product: Product) -> None:

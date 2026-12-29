@@ -1,9 +1,17 @@
+{% if prettier %}
+<!-- prettier-ignore-start -->
+
+{% endif %}
 ## Addons
 {% for addon in addons %}
 
-### [{{ addon.title }}]({{ addon.path }}/README.md)
+### [{{ addon.title }}]({{ addon.link }})
 
 `{{ addon.name }}`
 
 {{ addon.overview }}
 {% endfor %}
+{% if prettier %}
+
+<!-- prettier-ignore-end -->
+{% endif %}

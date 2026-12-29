@@ -56,10 +56,21 @@ title = "Avunu EDI addons"
 tagline = "Turn PDFs, emails and printed documents into Odoo records"
 ```
 
+## The documentation site's page
+
+`docs/README.md`, the repository's home on the documentation site, can hold the `addons` block too:
+
+```markdown
+<!-- odoo-nix:begin addons -->
+<!-- odoo-nix:end addons -->
+```
+
+It is filled with the same sections. A heading links to the addon's page, `docs/<addon>.md`, when there is one (a symlink to `../<addon>/README.md` keeps it current by itself), and to the addon's README otherwise. The rest of the page is yours.
+
 ## How it stays up to date
 
-After each merge to a series branch, the release workflow's `readme` job renders the blocks. When something changed it opens a pull request, `chore: refresh the README`, which merges by itself once the required checks pass. It needs the CI App and `releases.branching = "series"`.
+After each merge to a series branch, the release workflow's `readme` job renders the blocks of both files. When something changed it opens a pull request, `chore: refresh the README`, which merges by itself once the required checks pass. It needs the CI App and `releases.branching = "series"`.
 
-A pull request that adds or changes an addon therefore leaves the root README alone, and `sync` neither writes the blocks nor reports them as out of date. If each pull request carried the change, porting it to a series with other addons would conflict.
+A pull request that adds or changes an addon therefore leaves the blocks alone, and `sync` neither writes the blocks nor reports them as out of date. If each pull request carried the change, porting it to a series with other addons would conflict.
 
 To see the result before a merge, run `odoo-nix readme` (`--check` writes nothing and exits 1 when a block would change).
