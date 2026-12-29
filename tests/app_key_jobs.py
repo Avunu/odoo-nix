@@ -88,6 +88,8 @@ HARDENED = {
     "odoo-release-production.yml": {"release-please", "versions", "production"},
     "odoo-deps.yml": {"relock-push", "automerge", "update-branches", "project-update"},
     "odoo-port.yml": {"port", "status"},
+    # pre-commit-autofix-push: checks a patch and pushes it, with no odoo-nix-tools.
+    "odoo-autofix.yml": {"push"},
 }
 # The jobs that install odoo-nix-tools (upload runs gh alone).
 INSTALLERS = {
@@ -327,7 +329,7 @@ for wf, names in HARDENED.items():
             for i, s in enumerate(steps)
             if uses(s) == "Avunu/nix-devops/.github/actions/standards-install"
         ]
-        assert len(installs) == (name in INSTALLERS[wf]), (wf, name, installs)
+        assert len(installs) == (name in INSTALLERS.get(wf, ())), (wf, name, installs)
         for i in installs:
             w = steps[i]["with"]
             assert w.get("hardened") == "true", (wf, name, w)

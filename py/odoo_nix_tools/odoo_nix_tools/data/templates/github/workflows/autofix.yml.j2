@@ -1,0 +1,27 @@
+{% import "github/workflows/_uses.j2" as w with context %}
+# The prek hooks' fixes, pushed to the pull request's branch (odoo-nix docs: standards/ci.md,
+# "Autofix"). Its own file: the only workflow here that writes to a pull request's branch.
+name: autofix
+on:
+  pull_request:
+permissions: {}
+concurrency:
+  group: {% raw %}autofix-${{ github.event.pull_request.number }}{% endraw %}
+
+  cancel-in-progress: true
+jobs:
+  autofix:
+    name: ci
+    permissions:
+      contents: write # the push
+      actions: write # the dispatch of the checks, when there is no GitHub App
+      pull-requests: write # the comment
+    uses: {{ w.uses("odoo-autofix.yml") }}
+    with:
+      dispatch: |
+        ci.yml
+{% if 'pr-policy' in gates %}
+        pr-policy.yml
+{% endif %}
+      runs-on: {{ cfg.ci["runs-on"] | yaml_json }}
+{{ w.app_with() }}{{ w.app_secrets() }}

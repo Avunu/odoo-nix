@@ -75,6 +75,14 @@ Every step runs, and a step whose module is off is skipped with the reason. `--r
 
 `release.yml` is written only where the checkout has a release branch or a release flow: an addon repository with `releases` on, or a project with `releases.branching = "production"`.
 
+## Autofix
+
+Off by default; `ci.autofix = true` turns it on, in an org profile or the repository's table. `autofix.yml` calls `odoo-autofix.yml` on each pull request from a branch of the repository: the prek hooks run in the lint gate's shell, and what they rewrite is pushed as a `style:` commit. `ci / lint` stays the gate.
+
+It is two jobs. `fix` runs the hooks on `ci.runs-on` with `contents: read` and uploads their fixes as a patch. `push` runs none of the pull request's code, on `ubuntu-latest`: it checks the patch (changes to file contents only, nothing under `.github/`) and pushes it. With `ci.github-app` it pushes with the App's token, so the checks start by themselves; without, it pushes with `GITHUB_TOKEN` and dispatches `ci.yml` and `pr-policy.yml`. It never pushes a fix on top of its own.
+
+Forks, Dependabot's and release-please's branches are left alone. Pull before you push again.
+
 ## The reusable workflows
 
 All of them pin every action by SHA, pass inputs through `env:`, clear `$RUNNER_TEMP` on self-hosted runners, and run a fork's pull request on `ubuntu-latest` whatever `ci.runs-on` says. A job that can hold the CI App's private key runs on GitHub-hosted `ubuntu-latest` whatever `ci.runs-on` says, and runs none of the repository's code or its dependencies: `odoo-release.yml`'s `release`; `odoo-release-please.yml`'s `release-please`, `sync`, `upload`, `release-branch` and `readme`; `odoo-release-production.yml`'s `release-please`, `versions` and `production`; and `odoo-deps.yml`'s `relock-push`, `automerge`, `update-branches` and `project-update`. Each installs odoo-nix-tools hash-locked before it mints the token (`standards-install` with `hardened: "true"`: from `Avunu/odoo-nix` only, at the full revision `flake.lock` pins, every dependency from that revision's `py/odoo_nix_tools/uv.lock` by hash, with a pinned uv and no uv cache), and none restores a cache a job that ran the repository's code could have saved.
