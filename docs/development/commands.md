@@ -3,7 +3,7 @@ title: The odoo command
 description: The odoo command that the dev shell, services.odoo-nix and the container share, its database, module and project subcommands, and how everything else passes through to odoo-bin.
 order: 1
 tags: [cli, database, backup]
-updated: 2026-11-02
+updated: 2026-12-30
 ---
 
 The dev shell, `services.odoo-nix` and the container image share one `odoo` command. `db`, `module`, `project`, `shell` and `test` are odoo-nix's own subcommands. `ui` opens the dev shell's [menu](menu.md), and so does a bare `odoo` typed at a terminal there. Anything else, `server` (the default with no subcommand anywhere else), `scaffold`, `populate`, `cloc`, `deploy`, `neutralize` and the rest, passes straight through to the real `odoo-bin`, so nothing from Odoo is lost. A source tree without `odoo-bin`, as an Enterprise tree can be, runs Odoo the way `python -m odoo` does, with the same interpreter.
@@ -20,6 +20,8 @@ The dev shell, `services.odoo-nix` and the container image share one `odoo` comm
 | `odoo db upgrade <M[,M2]> [DB \| --all]` | Update the named modules (`-u`), with live progress and a per-module summary. |
 | `odoo db migrate [DB \| --all] [...]` | Update the modules whose code or version changed. Run it after pulling new code. See [Migrations](migrations.md). |
 | `odoo db duplicate <SRC> <DEST> [--neutralize]` | Copy a database, schema and filestore. |
+| `odoo db fork [NAME] [--from <DB>]` | Fork the project's database, or `<DB>`, into `NAME`, by default the git branch's name. Shares the original's blocks on PostgreSQL 18 and a copy-on-write filesystem. See [Fork and sanitize a database](fork-and-sanitize.md). |
+| `odoo db sanitize <DB> [--plan] [--yes]` | Blank or fake the personal data in a neutralized copy, in place. `--plan` lists what each text column gets and changes nothing. See [Fork and sanitize a database](fork-and-sanitize.md#sanitize). |
 | `odoo db rename <OLD> <NEW>` | Rename a database and its filestore. |
 | `odoo db drop <DB> [--yes]` | Drop a database and its filestore. |
 | `odoo db backup [DB \| --all] [--path <DIR>] [--format zip\|dump] [--keep-days <N>]` | Back up to `<data_dir>/backups/<DB>/` by default. `zip` (the default) is schema and filestore, Odoo's own Database Manager format; `dump` is a `pg_dump` custom-format dump with no filestore. |

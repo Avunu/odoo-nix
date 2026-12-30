@@ -1,0 +1,6 @@
+# Read by `odoo db sanitize` once this addon is installed (checks.cli-sanitize-*,
+# over the table tests/sanitize-plant.sql makes).
+keep = ["x_plant.kept"]
+
+[fake]
+"x_plant.customer" = "name"

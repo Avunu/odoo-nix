@@ -198,9 +198,9 @@ let
   # user on a unix socket under $NIX_BUILD_TOP/run/postgresql with TCP off, and
   # exports PGHOST/PGUSER/PGDATABASE. Odoo hands db_host to psycopg2 verbatim
   # and libpq treats a `/`-prefixed host as a socket directory.
-  pg = {
+  pgOn = package: {
     tools = [
-      pkgs.postgresql_16
+      package
       pkgs.postgresqlTestHook
     ];
     env = {
@@ -213,9 +213,10 @@ let
   };
   # The hook attaches to the check phase, which a script check does not have,
   # so the script runs the phase's hooks itself.
-  pgCheck =
-    name: text:
-    scriptCheck name pg ''
+  pgCheck = pgCheckOn pkgs.postgresql_16;
+  pgCheckOn =
+    package: name: text:
+    scriptCheck name (pgOn package) ''
       runHook preCheck
       ${text}
       runHook postCheck
@@ -580,6 +581,93 @@ in
       grep -q "restored '$CLIDB'" restore.log
       ${odooCli}/bin/odoo -c ${conf} $DBFLAGS db list | grep -q "$CLIDB"
       psql -d "$CLIDB" -tAc "select state from ir_module_module where name = 'base'" | grep -qx installed
+    '';
+
+    # `odoo db fork` and `odoo db sanitize`, on PostgreSQL 18 (what fork clones
+    # with) and a database with a few applications. The
+    # fork leaves its source alone and shares its filestore; sanitize refuses a
+    # database that is not neutralized, leaves one as it was when a kept column
+    # holds a real value, and otherwise lets nothing of
+    # tests/sanitize-plant.sql into a dump. Odoo then updates the result.
+    cli-sanitize = pgCheckOn pkgs.postgresql_18 "cli-sanitize-${major}" ''
+      odoo() { ${odooCli}/bin/odoo -c ${conf} --db-host "$PGHOST" --db-user "$PGUSER" "$@"; }
+      SRC=odoo_nix_san_${major}
+      q() { psql -v ON_ERROR_STOP=1 -d "$1" -tAc "$2"; }
+
+      printf '%s\n' ${fixtureAddon} contacts crm sale_management > modules.txt
+      odoo db provision "$SRC" --no-backup 2>&1 | tail -n 3
+      psql -q -d "$SRC" -f ${./sanitize-plant.sql}
+
+      # Fork: a name from a branch, the same data, its own uuid, linked files.
+      echo here > odoo-data/filestore/$SRC/probe
+      odoo db fork feat/some-thing --from "$SRC" | tee fork.log
+      grep -Eq "(forked|copied .*) '$SRC' → 'feat-some-thing'" fork.log
+      FORK=feat-some-thing
+      partners() { q "$1" "select md5(string_agg(name || coalesce(email, 'none'), ',' order by id)) from res_partner"; }
+      test "$(partners "$SRC")" = "$(partners $FORK)"
+      uuid() { q "$1" "select value from ir_config_parameter where key = 'database.uuid'"; }
+      test "$(uuid "$SRC")" != "$(uuid $FORK)"
+      test odoo-data/filestore/$FORK/probe -ef odoo-data/filestore/$SRC/probe
+      if odoo db fork feat/some-thing --from "$SRC" 2> again.log; then exit 1; fi
+      grep -q 'already exists' again.log
+
+      # Not neutralized: refused, and nothing touched.
+      before=$(partners $FORK)
+      if odoo db sanitize $FORK --yes 2> refused.log; then exit 1; fi
+      grep -q 'not neutralized' refused.log
+      test "$before" = "$(partners $FORK)"
+      raw() { ${builtOdoo}/bin/odoo "$@" -c ${conf} --db_host="$PGHOST" --db_user="$PGUSER"; }
+      raw neutralize -d $FORK
+
+      # The plan names what each column gets, and changes nothing.
+      odoo db sanitize $FORK --plan > plan.log
+      grep -qxP 'name\tres_partner.name' plan.log
+      grep -qxP 'keep\tx_plant.kept' plan.log
+      grep -qxP 'blank\tx_plant.required' plan.log
+      grep -qxP 'clear\tx_plant.birthdate' plan.log
+      grep -qxP 'empty\tmail_message' plan.log
+      test "$before" = "$(partners $FORK)"
+
+      # A real name in a column the rules keep: rolled back, and not quoted.
+      q $FORK "update x_plant set kept = 'ask ezekiel  canarystolz'"
+      if odoo db sanitize $FORK --yes 2> leak.log; then exit 1; fi
+      cat leak.log
+      grep -q 'x_plant.kept: name or address (1 row(s), first id 1)' leak.log
+      refute grep -qi canary leak.log
+      test "$before" = "$(partners $FORK)"
+      q $FORK "update x_plant set kept = 'a setting'"
+
+      odoo db sanitize $FORK --yes
+      # Atlantic/Canary is a time zone, one of res.partner's selections.
+      pg_dump $FORK | grep -vi atlantic/canary > after.sql
+      pg_dump "$SRC" > before.sql
+      hex=$(printf CANARY | od -An -tx1 | tr -d ' \n')
+      grep -qi "canary\|$hex" before.sql
+      refute grep -nEi "canary|$hex|CNRY|768-4431|40\.0431234|1961-02-03" after.sql
+      test ! -e odoo-data/filestore/$FORK
+      test -e odoo-data/filestore/$SRC/probe
+      # Kept, consistent, and marked as what it is.
+      test "$(q $FORK "select kept, required, day, amount from x_plant")" = 'a setting|x plant 1|2026-05-06|123.45'
+      test "$(q $FORK "select count(*) from res_partner p join x_plant x on x.customer = p.name")" = 2
+      test "$(q $FORK "select value from ir_config_parameter where key = 'x.flag'")" = True
+      test "$(q $FORK "select count(*) from res_users where login = 'admin' and password like '\$pbkdf2-sha512\$%'")" = 1
+      # The source is as it was.
+      test "$before" = "$(partners "$SRC")"
+
+      # It is still a database Odoo takes: the password works, and an update runs.
+      cat > login.py <<'PY'
+      from odoo.exceptions import AccessDenied
+      user = env.ref("base.user_admin").with_user(env.ref("base.user_admin"))
+      try:
+          user._check_credentials({"type": "password", "login": "admin", "password": "admin"}, {"interactive": False})
+          print("SIGNED IN")
+      except AccessDenied:
+          print("DENIED")
+      PY
+      raw shell -d $FORK --no-http < login.py 2>&1 | tee login.log
+      grep -q 'SIGNED IN' login.log
+      raw server -d $FORK --stop-after-init -u base,sale_management 2>&1 | tee odoo.log | tail -n 3
+      ${noErrors}
     '';
 
     # `odoo db restore` with no backup file: the newest (or --at) backup from

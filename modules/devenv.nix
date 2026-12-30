@@ -401,6 +401,23 @@ in
         };
 
         postgres = {
+          package = mkOption {
+            type = types.package;
+            default = pkgs.postgresql_16;
+            defaultText = lib.literalExpression "pkgs.postgresql_16";
+            example = lib.literalExpression "pkgs.postgresql_18";
+            description = ''
+              The dev server's PostgreSQL, and the client tools beside it.
+
+              With 18, `odoo db fork` shares the original's blocks on btrfs, XFS
+              and APFS instead of copying them.
+
+              A data directory belongs to one major version, and the server
+              refuses another's. Back the databases up before changing this on
+              an existing workspace: see docs/development/fork-and-sanitize.md.
+            '';
+          };
+
           extensions = mkOption {
             type = types.functionTo (types.listOf types.package);
             default = _: [ ];
@@ -408,7 +425,7 @@ in
             description = ''
               PostgreSQL extensions to build into the dev server, as a
               function of the server's extension package set
-              (`pkgs.postgresql_16.pkgs`).
+              (`postgres.package.pkgs`).
 
               Only makes the extension *available*; nothing creates it in a
               database. The dev DB role is a superuser, so a module whose
@@ -1906,7 +1923,7 @@ in
             pkgs.cyrus_sasl
             pkgs.openssl
             pkgs.zlib
-            pkgs.postgresql_16.lib
+            cfg.postgres.package.lib
             pkgs.file.out
           ]
           ++ cfg.extraLibraryPaths
@@ -2071,7 +2088,7 @@ in
                   pdfkiln
 
                   # DB client + native libs
-                  postgresql_16
+                  cfg.postgres.package
                   libsass
                   libxml2
                   libxslt
@@ -2171,12 +2188,12 @@ in
 
               services.postgres = {
                 enable = true;
-                package = pkgs.postgresql_16;
+                inherit (cfg.postgres) package;
                 # devenv wraps the server in `withPackages` whenever this is
                 # non-null, even for an empty list; keep the plain package unless
                 # something is actually requested.
                 extensions =
-                  if cfg.postgres.extensions pkgs.postgresql_16.pkgs == [ ] then null else cfg.postgres.extensions;
+                  if cfg.postgres.extensions cfg.postgres.package.pkgs == [ ] then null else cfg.postgres.extensions;
                 listen_addresses = "127.0.0.1";
                 port = cfg.ports.db;
                 initialDatabases = lib.optional (cfg.dbName != null) {

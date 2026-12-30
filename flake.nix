@@ -353,6 +353,7 @@
       #   backups, backup-layout                              the backup fetch layer, base and odoo-nix's side (all systems)
       #   odoo-db-compat                                      the CLI's one API over Odoo's two database-management APIs (all systems)
       #   raw-odoo                                            lib/raw-odoo.nix and its coverage hook, with stand-in trees (all systems)
+      #   sanitize-unit                                       `odoo db sanitize`'s rules and search, `odoo db fork`'s names (all systems)
       #   odoo-test-unit                                      `odoo test`'s pieces and command line, without Odoo (all systems)
       #   secrets-*                                           odoo-nix's secrets module (all systems)
       #   lock-audit-*                                        the stale-lock audit on a stale fixture (all systems)
@@ -363,7 +364,7 @@
       #   python-default-*                                    the series' default interpreter (Linux only)
       #   settings-*                                          the dev shell's odoo.conf, by section (Linux only)
       #   removed-*, identity-*                               removed dev-shell options; the identity (Linux only)
-      #   {ports,mailpit,watch}-*, ci-mode, tree              the dev shell's option tree and its ports (Linux only)
+      #   {ports,mailpit,watch,postgres}-*, ci-mode, tree              the dev shell's option tree and its ports (Linux only)
       #   addons-mode-*                                       a repository of addons (addons mode, externalSources) (Linux only)
       #   fixture-requires-python-<major>, built-odoo-{addons-path,version}-<major>,
       #   lock-audit-<major>, lock-fresh-<major>, build-deps-<major>
@@ -560,6 +561,15 @@
           migrate-plan = scriptCheck pkgs "migrate-plan" { } (
             lib.concatMapStrings (py: ''
               ${pkgs.${py}.interpreter} -I ${./tests/test_migrate_plan.py} ${cliPackage pkgs}
+            '') (base.python.interpreters { presets = [ ./lib/odoo-presets.json ]; })
+          );
+
+          # `odoo db sanitize`'s rules and its search for real values, and the
+          # name `odoo db fork` makes of a branch's, without Odoo or a database.
+          # Against real Odoo: cli-sanitize-<major>.
+          sanitize-unit = scriptCheck pkgs "sanitize-unit" { } (
+            lib.concatMapStrings (py: ''
+              ${pkgs.${py}.interpreter} -I ${./tests/test_sanitize.py} ${cliPackage pkgs}
             '') (base.python.interpreters { presets = [ ./lib/odoo-presets.json ]; })
           );
 

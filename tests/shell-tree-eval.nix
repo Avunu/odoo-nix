@@ -53,8 +53,37 @@ let
       mailUi
       ;
   };
+  # The server, and the client tools the shell puts on PATH.
+  postgresOf =
+    odoo-nix:
+    let
+      inherit (shell odoo-nix) services packages;
+    in
+    {
+      server = lib.versions.major services.postgres.package.version;
+      clients = lib.unique (
+        map (p: lib.versions.major p.version) (lib.filter (p: lib.getName p == "postgresql") packages)
+      );
+    };
 in
 {
+  # postgres.package: one major for the server and its clients, a pg_dump older
+  # than the server being refused by it.
+  postgres-default = {
+    expected = {
+      server = "16";
+      clients = [ "16" ];
+    };
+    actual = postgresOf { };
+  };
+  postgres-package = {
+    expected = {
+      server = "18";
+      clients = [ "18" ];
+    };
+    actual = postgresOf { postgres.package = pkgs.postgresql_18; };
+  };
+
   # Every port from one offset, hashed from `name`, and read everywhere.
   ports-default =
     let

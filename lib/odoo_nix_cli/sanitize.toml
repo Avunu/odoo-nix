@@ -1,0 +1,263 @@
+# What `odoo db sanitize` does with Odoo's own tables (odoo_nix_cli/sanitize.py).
+#
+# Text is blanked unless a rule here, or in an installed module's
+# data/sanitize.toml, says otherwise. So this file lists what is known to be
+# configuration (keep), what is replaced with a consistent fake (fake), what goes
+# whatever its type (clear), and whose rows go altogether (empty). A column that
+# is missing here loses its text; it is never copied out by omission.
+#
+# Patterns are "table.column", with * and ? in either half.
+
+# Rows that are only history, sessions, credentials or files.
+empty = [
+  "auditlog_*",
+  "auth_oauth_*token*",
+  "auth_passkey_key",
+  "auth_totp_device",
+  "auth_totp_rate_limit_log",
+  "bus_bus",
+  "bus_presence",
+  "calendar_attendee",
+  "discuss_channel_rtc_session",
+  "discuss_voice_metadata",
+  "fetchmail_server",
+  "iap_account",
+  "ir_attachment",
+  "ir_filters",
+  "ir_logging",
+  "ir_profile",
+  "mail_activity",
+  "mail_blacklist",
+  "mail_gateway_allowed",
+  "mail_guest",
+  "mail_ice_server",
+  "mail_link_preview",
+  "mail_mail",
+  "mail_message",
+  "mail_notification",
+  "mail_push",
+  "mail_push_device",
+  "mail_scheduled_message",
+  "mail_tracking_value",
+  "payment_token",
+  "phone_blacklist",
+  "queue_job",
+  "queue_job_lock",
+  "res_device_log",
+  "res_users_apikeys",
+  "res_users_deletion",
+  "res_users_log",
+  "sms_sms",
+  "sms_tracker",
+  "snailmail_letter",
+  "website_track",
+  "website_visitor",
+]
+
+# Gone whatever the type: they locate or identify a person as well as a name does.
+clear = [
+  "*.*latitude*",
+  "*.*longitude*",
+  "*.*birth*",
+  "*.*geo_point*",
+  "*.contact_address*",
+]
+
+keep = [
+  # What Odoo itself is made of.
+  "ir_act_client.*",
+  "ir_act_report_xml.*",
+  "ir_act_server.*",
+  "ir_act_url.*",
+  "ir_act_window.*",
+  "ir_act_window_view.*",
+  "ir_actions.*",
+  "ir_actions_todo.*",
+  "ir_asset.*",
+  "ir_cron.*",
+  "ir_default.*",
+  "ir_model.*",
+  "ir_model_access.*",
+  "ir_model_constraint.*",
+  "ir_model_data.*",
+  "ir_model_fields.*",
+  "ir_model_fields_selection.*",
+  "ir_model_inherit.*",
+  "ir_model_relation.*",
+  "ir_module_category.*",
+  "ir_module_module.*",
+  "ir_module_module_dependency.*",
+  "ir_module_module_exclusion.*",
+  "ir_config_parameter.*", # its values: sanitize.py, _parameters
+  "ir_rule.*",
+  "ir_sequence.code",
+  "ir_sequence.prefix",
+  "ir_sequence.suffix",
+  "ir_ui_menu.*",
+  "ir_ui_view.*",
+  "*.parent_path",
+  "*.analytic_distribution",
+  "*.res_model",
+  "*.currency_field",
+
+  # Reference data and settings.
+  "account_account.code_store",
+  "account_account.code",
+  "account_account.name",
+  "account_account_tag.name",
+  "account_analytic_applicability.account_prefix",
+  "account_analytic_plan.*",
+  "account_fiscal_position.name",
+  "account_group.*",
+  "account_incoterms.*",
+  "account_journal.code",
+  "account_journal.name",
+  "account_payment_method.*",
+  "account_payment_method_line.name",
+  "account_payment_term.name",
+  "account_payment_term_line.*",
+  "account_reconcile_model.*",
+  "account_reconcile_model_line.*",
+  "account_report.*",
+  "account_report_column.*",
+  "account_report_expression.*",
+  "account_report_line.*",
+  "account_tax.name",
+  "account_tax.description",
+  "account_tax.invoice_label",
+  "account_tax_group.*",
+  "barcode_nomenclature.*",
+  "barcode_rule.*",
+  "crm_lost_reason.*",
+  "crm_stage.*",
+  "crm_team.name",
+  "decimal_precision.*",
+  "digest_digest.name",
+  "digest_tip.*",
+  "mail_activity_type.*",
+  "mail_message_subtype.*",
+  "mail_template.*",
+  "onboarding_*.*",
+  "payment_method.*",
+  "payment_provider.name",
+  "payment_provider.code",
+  "project_project_stage.*",
+  "project_task_type.name",
+  "report_layout.*",
+  "report_paperformat.*",
+  "res_company.*_code_prefix",
+  "res_company.*color*",
+  "res_company.font",
+  "res_country.*",
+  "res_country_group.*",
+  "res_country_state.*",
+  "res_currency.*",
+  "res_groups.*",
+  "res_lang.*",
+  "res_partner.lang",
+  "res_partner.tz",
+  "res_partner.signup_type",
+  "res_partner_industry.*",
+  "res_partner_title.*",
+  "resource_calendar.*",
+  "resource_calendar_attendance.*",
+  "spreadsheet_dashboard*.name",
+  "uom_category.*",
+  "uom_uom.*",
+  "web_tour_tour.*",
+
+  # The catalogue, and how it is made and stored.
+  "mrp_bom.code",
+  "mrp_routing_workcenter.name",
+  "mrp_workcenter_productivity_loss.name",
+  "product_attribute.name",
+  "product_attribute_value.name",
+  "product_attribute_value.html_color",
+  "product_category.*",
+  "product_pricelist.name",
+  "product_product.barcode",
+  "product_product.combination_indices",
+  "product_product.default_code",
+  "product_removal.*",
+  "product_template.default_code",
+  "product_template.description_sale",
+  "product_template.name",
+  "stock_location.barcode",
+  "stock_location.complete_name",
+  "stock_location.name",
+  "stock_package_type.*",
+  "stock_picking_type.*",
+  "stock_rule.name",
+  "stock_warehouse.code",
+
+  # Documents' own numbers.
+  "account_bank_statement_line.internal_index",
+  "account_move.name",
+  "account_move.sequence_prefix",
+  "account_move_line.move_name",
+  "account_payment.name",
+  "mrp_production.name",
+  "mrp_workorder.name",
+  "procurement_group.name",
+  "purchase_order.name",
+  "sale_order.name",
+  "stock_move.reference",
+  "stock_move_line.reference",
+  "stock_picking.name",
+  "stock_warehouse_orderpoint.name",
+]
+
+# Real names that are Odoo's own, so finding them afterwards is no leak.
+allow = [
+  "Default User Template",
+  "Portal User Template",
+  "Public user",
+  "Public User",
+  "My Company",
+  # The people in the samples of Odoo's mail templates.
+  "Azure Interior",
+  "Brandon Freeman",
+  "Marc Demo",
+  "Mitchell Admin",
+  "info@yourcompany.com",
+  "mark.brown23@example.com",
+]
+
+# The same real value gets the same fake everywhere in one run.
+[fake]
+"*.email" = "email"
+"*.email_from" = "email"
+"*.email_normalized" = "email"
+"*.partner_email" = "email"
+"*.work_email" = "email"
+"*.private_email" = "email"
+"*.phone" = "phone"
+"*.mobile" = "phone"
+"*.mobile_phone" = "phone"
+"*.partner_phone" = "phone"
+"*.phone_sanitized" = "phone"
+"*.private_phone" = "phone"
+"*.work_phone" = "phone"
+"*.street" = "street"
+"*.city" = "city"
+"*.contact_name" = "name"
+"*.partner_name" = "name"
+"account_move.invoice_partner_display_name" = "name"
+"hr_employee.name" = "name"
+"res_bank.name" = "name"
+"res_company.name" = "name"
+"res_partner.commercial_company_name" = "name"
+"res_partner.company_name" = "name"
+"res_partner.complete_name" = "name"
+"res_partner.name" = "name"
+"res_partner_bank.acc_holder_name" = "name"
+"res_partner_bank.acc_number" = "number"
+"res_partner_bank.sanitized_acc_number" = "number"
+"resource_resource.name" = "name"
+# Blanked values that are still looked for afterwards.
+"*.street2" = "blank"
+"*.vat" = "blank"
+"*.zip" = "zip"
+"ir_ui_view.arch_prev" = "blank"
+# "res_users.login": sanitize.py, _users
+"res_users.login" = "email"
