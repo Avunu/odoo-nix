@@ -435,6 +435,7 @@ class Known:
         self.phrases: dict[tuple[str, str], set[tuple[str, ...]]] = {}
         allow = [a.lower() for a in allow]
         self.allow = {tuple(_WORD.findall(a)) for a in allow}
+        self.allow_codes = set(allow)
         self.allow_emails = {a for a in allow if "@" in a}
 
     def add(self, kind: str, value: str) -> None:
@@ -447,8 +448,13 @@ class Known:
                 self.numbers.add(number)
         elif kind == "code":
             # Short or all letters, a code is a word like any other.
-            if len(value) >= 5 and re.search(r"\d", value) and value not in self.allow:
-                self.codes.add(value.lower())
+            code = value.lower()
+            if (
+                len(code) >= 5
+                and re.search(r"\d", code)
+                and code not in self.allow_codes
+            ):
+                self.codes.add(code)
         elif kind in ("name", "street"):
             words = tuple(_WORD.findall(value.lower()))[:_WORDS]
             # One word, or "Main Street", is as likely to be a coincidence.

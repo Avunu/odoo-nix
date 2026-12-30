@@ -63,7 +63,7 @@ class RulesTest(unittest.TestCase):
 
 class KnownTest(unittest.TestCase):
     def setUp(self):
-        self.known = Known(["Public User", "info@sample.test"])
+        self.known = Known(["Public User", "info@sample.test", "ROW-07"])
         for kind, value in (
             ("name", "Ezekiel  Stoltz"),
             ("name", "Public user"),
@@ -74,6 +74,7 @@ class KnownTest(unittest.TestCase):
             ("phone", "+1 (717) 555-0142"),
             ("code", "STZ41"),
             ("code", "ABCDE"),
+            ("code", "Row-07"),
         ):
             self.known.add(kind, value)
 
@@ -87,6 +88,7 @@ class KnownTest(unittest.TestCase):
             ("Ezekiel Smith, 14 Old Mill Lane, zek@mail.test, 717-555-0143", None),
             ("INV/STZ41/2026", "code"),
             ("ABCDE and STZ42", None),
+            ("see row-07", None),
             ("Public User at Acme, info@sample.test", None),
         ):
             with self.subTest(text):
