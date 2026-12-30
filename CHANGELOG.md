@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.3.0](https://github.com/Avunu/odoo-nix/compare/v4.2.0...v4.3.0) (2026-12-30)
+
+
+### Features
+
+* **ci:** add an opt-in autofix workflow ([#280](https://github.com/Avunu/odoo-nix/issues/280)) ([c94f4bd](https://github.com/Avunu/odoo-nix/commit/c94f4bdd2555bd40bd8435d7be532689a39978f1))
+* **cli:** add odoo db fork and odoo db sanitize ([#283](https://github.com/Avunu/odoo-nix/issues/283)) ([422b4d6](https://github.com/Avunu/odoo-nix/commit/422b4d653b833573becbd8eda350a9749b1959cf))
+
 ## [4.2.0](https://github.com/Avunu/odoo-nix/compare/v4.1.0...v4.2.0) (2026-12-29)
 
 
