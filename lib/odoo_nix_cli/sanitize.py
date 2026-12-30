@@ -38,7 +38,19 @@ BUILTIN_RULES = Path(__file__).with_name("sanitize.toml")
 #: What every user's password is afterwards.
 DEV_PASSWORD = "admin"
 
-KINDS = ("name", "email", "phone", "street", "city", "zip", "number", "blank")
+KINDS = (
+    "name",
+    "firstname",
+    "lastname",
+    "email",
+    "phone",
+    "street",
+    "city",
+    "zip",
+    "number",
+    "code",
+    "blank",
+)
 #: Odoo field types whose values are not free text, whatever the column's type
 #: (a company-dependent many2one is a jsonb column; a selection is a varchar).
 STRUCTURED = {
@@ -132,6 +144,7 @@ class Column:
     not_null: bool
     ttype: str | None
     has_id: bool
+    unique: bool = False
 
     @property
     def free(self) -> bool:
@@ -155,7 +168,9 @@ SELECT n.nspname, c.relname, a.attname, y.typcategory, y.typname,
        CASE WHEN y.typname IN ('varchar', 'bpchar') AND a.atttypmod > 4
             THEN a.atttypmod - 4 END,
        a.attnotnull,
-       bool_or(i.attname IS NOT NULL)
+       bool_or(i.attname IS NOT NULL),
+       EXISTS (SELECT 1 FROM pg_index x
+                WHERE x.indrelid = c.oid AND x.indisunique AND a.attnum = ANY (x.indkey))
   FROM pg_class c
   JOIN pg_namespace n ON n.oid = c.relnamespace
   JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
@@ -167,7 +182,7 @@ SELECT n.nspname, c.relname, a.attname, y.typcategory, y.typname,
    AND NOT EXISTS (SELECT 1 FROM pg_depend d
                     WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid
                       AND d.deptype = 'e')
- GROUP BY 1, 2, 3, 4, 5, 6, 7, a.attnum
+ GROUP BY 1, 2, 3, 4, 5, 6, 7, c.oid, a.attnum
  ORDER BY 1, 2, a.attnum
 """
 
@@ -198,10 +213,8 @@ def read_columns(cr) -> list[Column]:
         if ttypes.get(key, "selection") in STRUCTURED:
             ttypes[key] = ttype
     return [
-        Column(
-            schema, table, name, cat, typ, limit, nn, ttypes.get((table, name)), ident
-        )
-        for schema, table, name, cat, typ, limit, nn, ident in _query(cr, _COLUMNS)
+        Column(*row[:7], ttypes.get((row[1], row[2])), *row[7:])
+        for row in _query(cr, _COLUMNS)
     ]
 
 
@@ -273,7 +286,7 @@ CREATE FUNCTION pg_temp.odoo_nix_fake(kind text, value text) RETURNS text
 LANGUAGE plpgsql IMMUTABLE AS $body$
 DECLARE
   norm text := lower(btrim(regexp_replace(value, '\\s+', ' ', 'g')));
-  h text;
+  h text; f text; l text; out text := ''; ch text;
   a int; b int; c int;
   first text[] := %(first)s; last_a text[] := %(last_a)s;
   last_b text[] := %(last_b)s; cities text[] := %(cities)s;
@@ -287,13 +300,41 @@ BEGIN
   ELSIF kind = 'email' THEN
     norm := coalesce(substring(norm from '[^\\s<>"]+@[^\\s<>"]+'), norm);
   END IF;
+  IF kind IN ('name', 'firstname', 'lastname') THEN
+    -- Word by word, so that a first name, a last name and the two together agree
+    -- and a family keeps one name. "Company, First Last" is the person,
+    -- "Last, First" is turned round.
+    IF kind = 'name' AND norm ~ ',\\s*\\S' THEN
+      f := btrim(split_part(norm, ',', 2));
+      norm := CASE WHEN f LIKE '%% %%' THEN f ELSE f || ' ' || btrim(split_part(norm, ',', 1)) END;
+    END IF;
+    f := split_part(norm, ' ', 1);
+    l := substring(norm from '[^ ]+$');
+    h := md5(%(salt)s || f);
+    f := first[1 + ('x' || substr(h, 1, 7))::bit(28)::int %% cardinality(first)];
+    h := md5(%(salt)s || l);
+    l := last_a[1 + ('x' || substr(h, 1, 7))::bit(28)::int %% cardinality(last_a)]
+      || last_b[1 + ('x' || substr(h, 8, 7))::bit(28)::int %% cardinality(last_b)];
+    RETURN CASE WHEN kind = 'firstname' THEN f
+      WHEN kind = 'lastname' OR norm NOT LIKE '%% %%' THEN l ELSE f || ' ' || l END;
+  END IF;
+  IF kind = 'code' THEN
+    -- The same shape: a letter for a letter, a digit for a digit.
+    h := md5(%(salt)s || regexp_replace(norm, '[^0-9a-z]', '', 'g'));
+    FOR i IN 1..length(value) LOOP
+      ch := substr(value, i, 1);
+      a := ('x' || substr(md5(h || i), 1, 7))::bit(28)::int;
+      out := out || CASE WHEN ch ~ '[0-9]' THEN (a %% 10)::text
+        WHEN ch ~ '[a-z]' THEN chr(97 + a %% 26)
+        WHEN ch ~ '[^[:alnum:]]' THEN ch ELSE chr(65 + a %% 26) END;
+    END LOOP;
+    RETURN out;
+  END IF;
   h := md5(%(salt)s || norm);
   a := ('x' || substr(h, 1, 7))::bit(28)::int;
   b := ('x' || substr(h, 8, 7))::bit(28)::int;
   c := ('x' || substr(h, 15, 7))::bit(28)::int;
   RETURN CASE kind
-    WHEN 'name' THEN first[1 + a %% cardinality(first)] || ' '
-      || last_a[1 + b %% cardinality(last_a)] || last_b[1 + c %% cardinality(last_b)]
     WHEN 'email' THEN 'user-' || substr(h, 1, 12) || '@example.com'
     WHEN 'phone' THEN '+1555' || lpad((a %% 10000000)::text, 7, '0')
     WHEN 'street' THEN (1 + a %% 9999)::text || ' '
@@ -326,6 +367,17 @@ def _expression(column: Column, action: str):
         new = sql.SQL("pg_temp.odoo_nix_fake({}, {})").format(
             sql.Literal(action), value
         )
+        if column.unique and column.has_id and action in ("name", "code", "street"):
+            # Two real values can share a fake, which a unique index refuses. Not
+            # so a long code, such as a uuid, that other columns may repeat.
+            new = sql.SQL(
+                "(SELECT CASE WHEN {k} AND length(f) >= 12 THEN f ELSE f || {d} || id END "
+                "FROM (SELECT {n} AS f) q)"
+            ).format(
+                k=sql.Literal(action == "code"),
+                d=sql.Literal("-" if action == "code" else " "),
+                n=new,
+            )
     elif column.not_null or column.name in ("name", "display_name", "complete_name"):
         # What a list or a form is unreadable without: say which row it is.
         if not column.free:
@@ -361,6 +413,7 @@ def _expression(column: Column, action: str):
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"\+?\(?\d[\d\s().+/-]{7,}\d")
 _WORD = re.compile(r"\w+")
+_CODE = re.compile(r"[\w-]+")
 _TAG = re.compile(r"<[^>]*>")
 #: Longest run of words compared; a longer value is known by its first words.
 _WORDS = 6
@@ -377,6 +430,7 @@ class Known:
     def __init__(self, allow: Iterable[str] = ()):
         self.emails: set[str] = set()
         self.numbers: set[str] = set()
+        self.codes: set[str] = set()
         #: first two words -> the whole runs that start with them
         self.phrases: dict[tuple[str, str], set[tuple[str, ...]]] = {}
         allow = [a.lower() for a in allow]
@@ -391,6 +445,10 @@ class Known:
             number = _digits(value)
             if len(number) >= 7:
                 self.numbers.add(number)
+        elif kind == "code":
+            # Short or all letters, a code is a word like any other.
+            if len(value) >= 5 and re.search(r"\d", value) and value not in self.allow:
+                self.codes.add(value.lower())
         elif kind in ("name", "street"):
             words = tuple(_WORD.findall(value.lower()))[:_WORDS]
             # One word, or "Main Street", is as likely to be a coincidence.
@@ -403,6 +461,8 @@ class Known:
             return "email"
         if any(_digits(m) in self.numbers for m in _PHONE.findall(text)):
             return "phone or account number"
+        if self.codes and any(w.lower() in self.codes for w in _CODE.findall(text)):
+            return "code"
         if self._phrase(text):
             return "name or address"
         # Markup between the words: "<b>Ada</b> Birchbell".
@@ -420,8 +480,10 @@ class Known:
 
 
 #: Rows whose text is a module's source file, by Odoo's own account of it: a
-#: view nobody has edited, a module's manifest.
+#: view nobody has edited, a module's manifest, a model or field made in code.
 _SHIPPED = {
+    "ir_model": "state = 'base'",
+    "ir_model_fields": "state = 'base'",
     "ir_module_module": "true",
     "ir_ui_view": "arch_fs IS NOT NULL AND NOT coalesce(arch_updated, false)",
 }
@@ -456,7 +518,7 @@ def _stream(
 
 def _collect(cr, plan: Plan) -> Known:
     known = Known(plan.allow)
-    for column, action in plan.by("name", "email", "phone", "number", "street"):
+    for column, action in plan.by("name", "email", "phone", "number", "street", "code"):
         for _id, value in _stream(cr, column, distinct=True):
             known.add(action, value)
     return known
@@ -645,12 +707,26 @@ def _users(cr) -> None:
 
 
 def _partners(cr) -> None:
-    """complete_name is "Company, Person", so on its own it fakes to a third name."""
-    if _query(
-        cr,
-        "SELECT 1 FROM information_schema.columns "
-        "WHERE table_name = 'res_partner' AND column_name = 'complete_name'",
-    ):
+    """The parts of a partner's name that Odoo derives from one another."""
+    columns = {
+        c
+        for (c,) in _query(
+            cr,
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'res_partner'",
+        )
+    }
+    cr.execute(
+        "UPDATE res_partner p SET name = c.name FROM res_company c WHERE c.partner_id = p.id"
+    )
+    if {"firstname", "lastname"} <= columns:  # OCA partner_firstname
+        # It keeps a company's whole name as the last name.
+        cr.execute(
+            "UPDATE res_partner SET lastname = name WHERE coalesce(firstname, '') = ''"
+        )
+        cr.execute(
+            "UPDATE res_partner SET name = concat_ws(' ', firstname, lastname) WHERE firstname <> ''"
+        )
+    if "complete_name" in columns:
         cr.execute("UPDATE res_partner SET complete_name = name")
 
 

@@ -643,12 +643,15 @@ in
       pg_dump "$SRC" > before.sql
       hex=$(printf CANARY | od -An -tx1 | tr -d ' \n')
       grep -qi "canary\|$hex" before.sql
-      refute grep -nEi "canary|$hex|CNRY|768-4431|40\.0431234|1961-02-03" after.sql
+      refute grep -nEi "canary|$hex|CNRY|CNY-4|naomi|768-4431|40\.0431234|1961-02-03" after.sql
       test ! -e odoo-data/filestore/$FORK
       test -e odoo-data/filestore/$SRC/probe
       # Kept, consistent, and marked as what it is.
       test "$(q $FORK "select kept, required, day, amount from x_plant")" = 'a setting|x plant 1|2026-05-06|123.45'
       test "$(q $FORK "select count(*) from res_partner p join x_plant x on x.customer = p.name")" = 2
+      # A name's parts agree with the whole, and a code keeps its shape.
+      test "$(q $FORK "select count(*) from x_plant_names where both_names = first_name || ' ' || last_name and code ~ '^[A-Z]{3}-[0-9]{2}-[12]\$'")" = 2
+      test "$(q $FORK "select count(distinct last_name) from x_plant_names")" = 1
       test "$(q $FORK "select value from ir_config_parameter where key = 'x.flag'")" = True
       test "$(q $FORK "select count(*) from res_users where login = 'admin' and password like '\$pbkdf2-sha512\$%'")" = 1
       # The source is as it was.

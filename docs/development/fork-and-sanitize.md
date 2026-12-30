@@ -56,13 +56,13 @@ What happens to each column that can hold text, first match first:
 | | |
 | --- | --- |
 | Rows go altogether | Messages, attachments, activities, logs, sessions, API keys, payment tokens. The filestore is deleted too. |
-| Fakes | Names, emails, phone numbers, streets, bank accounts. One real value becomes the same fake everywhere, and a different one on the next run. |
+| Fakes | Names, emails, phone numbers, streets, bank accounts, partner references. One real value becomes the same fake everywhere, and a different one on the next run. |
 | Kept | Odoo's own definitions, settings and reference data, product names, document numbers. |
 | Everything else | **Blanked**, or `sale order line 42` where the column is required. |
 
 So a field that no rule names loses its text. Numbers, dates, selections and relations are kept, except coordinates and birth dates. In `ir_config_parameter`, only values that are a boolean or a short number stay. Every user signs in with the password `admin`, the administrator as `admin`.
 
-Before it commits, it searches the text it kept for the names, streets, emails, phone and account numbers it replaced. If it finds one, it undoes everything and says in which column, never which value.
+Before it commits, it searches the text it kept for the names, streets, emails, codes, phone and account numbers it replaced. If it finds one, it undoes everything and says in which column, never which value.
 
 ### Rules for a module
 
@@ -78,7 +78,7 @@ allow = ["Acme Benefits"]                   # not a leak when found in kept text
 "acme_member.nickname" = "name"
 ```
 
-The kinds are `name`, `email`, `phone`, `street`, `city`, `zip`, `number` and `blank`. Patterns are `table.column`, with `*` and `?`. Within a file, `clear` beats `fake`, and `fake` beats `keep`.
+The kinds are `name`, `firstname`, `lastname`, `email`, `phone`, `street`, `city`, `zip`, `number`, `code` and `blank`. The three name kinds agree with one another. `code` keeps the shape, `STZ-41` becoming `KQM-07`. In a unique column, the row's id is added to a name, a street or a code. Patterns are `table.column`, with `*` and `?`. Within a file, `clear` beats `fake`, and `fake` beats `keep`.
 
 ### What it does not do
 

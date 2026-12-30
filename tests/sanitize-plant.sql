@@ -6,7 +6,7 @@ UPDATE res_partner
    SET name = 'Ezekiel Canarystolz', complete_name = 'CANARYcorp Works, Ezekiel Canarystolz',
        email = 'zeke@CANARYmail.test', email_normalized = 'zeke@canarymail.test',
        phone = '(717) 768-4431', street = '4417 CANARY Philadelphia Pike', city = 'CANARYville',
-       vat = 'CANARYvat', comment = '<p>CANARYnote</p>', ref = 'CANARYref',
+       vat = 'CANARYvat', comment = '<p>CANARYnote</p>', ref = 'CANARY1',
        website = 'http://CANARYweb.test', partner_latitude = 40.0431234
  WHERE id = (SELECT partner_id FROM res_users WHERE login = 'admin');
 UPDATE res_users SET login = 'zeke@CANARYmail.test' WHERE login = 'admin';
@@ -19,6 +19,9 @@ INSERT INTO ir_attachment (name, type, index_content) VALUES ('CANARYfile', 'bin
 INSERT INTO ir_config_parameter (key, value) VALUES
   ('x.api_key', 'CANARYkey'), ('x.hook', 'https://CANARYhook.test'), ('x.word', 'canaryword'), ('x.flag', 'True');
 INSERT INTO ir_model_data (module, name, model, res_id) VALUES ('__import__', 'CANARYimport', 'res.partner', 1);
+CREATE TABLE x_plant_names (id serial PRIMARY KEY, first_name text, last_name text, both_names text, code text UNIQUE);
+INSERT INTO x_plant_names (first_name, last_name, both_names, code)
+VALUES ('Ezekiel', 'Canarystolz', 'Canarystolz, Ezekiel', 'CNY-41'), ('Naomi', 'Canarystolz', 'Naomi R. Canarystolz', 'CNY-42');
 -- A table no rule and no field of Odoo's knows, with the types text hides in.
 CREATE TABLE x_plant (
   id serial PRIMARY KEY, kept text, customer text, required text NOT NULL, short varchar(4) NOT NULL,

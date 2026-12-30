@@ -10,7 +10,10 @@
 
 # Rows that are only history, sessions, credentials or files.
 empty = [
-  "auditlog_*",
+  "auditlog_http_request",
+  "auditlog_http_session",
+  "auditlog_log",
+  "auditlog_log_line",
   "auth_oauth_*token*",
   "auth_passkey_key",
   "auth_totp_device",
@@ -115,6 +118,7 @@ keep = [
   "account_payment_method.*",
   "account_payment_method_line.name",
   "account_payment_term.name",
+  "account_payment_term.note",
   "account_payment_term_line.*",
   "account_reconcile_model.*",
   "account_reconcile_model_line.*",
@@ -165,6 +169,22 @@ keep = [
   "uom_category.*",
   "uom_uom.*",
   "web_tour_tour.*",
+
+  # Settings of OCA's modules.
+  "account_payment_mode.name",
+  "account_payment_mode.payment_method_code",
+  "auditlog_rule.*",
+  "endpoint_route.*",
+  "fastapi_endpoint.name",
+  "fastapi_endpoint.root_path",
+  "fs_storage.code",
+  "fs_storage.name",
+  "fs_storage.protocol",
+  "queue_job_channel.*",
+  "queue_job_function.*",
+  "res_partner_id_category.*",
+  "tier_definition.*",
+  "tier_review.model",
 
   # The catalogue, and how it is made and stored.
   "mrp_bom.code",
@@ -240,6 +260,10 @@ allow = [
 "*.work_phone" = "phone"
 "*.street" = "street"
 "*.city" = "city"
+"*.first_name" = "firstname"
+"*.firstname" = "firstname"
+"*.last_name" = "lastname"
+"*.lastname" = "lastname"
 "*.contact_name" = "name"
 "*.partner_name" = "name"
 "account_move.invoice_partner_display_name" = "name"
@@ -250,6 +274,7 @@ allow = [
 "res_partner.company_name" = "name"
 "res_partner.complete_name" = "name"
 "res_partner.name" = "name"
+"res_partner.ref" = "code"
 "res_partner_bank.acc_holder_name" = "name"
 "res_partner_bank.acc_number" = "number"
 "res_partner_bank.sanitized_acc_number" = "number"

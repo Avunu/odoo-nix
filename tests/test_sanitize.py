@@ -72,6 +72,8 @@ class KnownTest(unittest.TestCase):
             ("email", "Zeke <Zeke@Mail.test>"),
             ("email", "info@sample.test"),
             ("phone", "+1 (717) 555-0142"),
+            ("code", "STZ41"),
+            ("code", "ABCDE"),
         ):
             self.known.add(kind, value)
 
@@ -83,6 +85,8 @@ class KnownTest(unittest.TestCase):
             ("to zeke@mail.test", "email"),
             ("ring 717-555-0142 now", "phone or account number"),
             ("Ezekiel Smith, 14 Old Mill Lane, zek@mail.test, 717-555-0143", None),
+            ("INV/STZ41/2026", "code"),
+            ("ABCDE and STZ42", None),
             ("Public User at Acme, info@sample.test", None),
         ):
             with self.subTest(text):

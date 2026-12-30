@@ -4,3 +4,5 @@ keep = ["x_plant.kept"]
 
 [fake]
 "x_plant.customer" = "name"
+"x_plant_names.both_names" = "name"
+"x_plant_names.code" = "code"
