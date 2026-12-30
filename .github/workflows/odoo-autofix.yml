@@ -1,0 +1,153 @@
+name: odoo-autofix
+
+# Pushes what the prek hooks would rewrite to the pull request's branch (docs/standards/ci.md,
+# "Autofix"), reusable: a repository's autofix.yml calls it while [tool.odoo-nix.ci] autofix is
+# on. The gate stays `ci / lint`; this makes it pass.
+#
+#   fix   the hooks in the lint shell of the locked odoo-nix, as odoo-lint.yml runs them;
+#         writes their fixes to a patch. Runs the pull request's code, with contents: read.
+#   push  checks the patch and pushes it (nix-devops's pre-commit-autofix-push). Runs none of
+#         the pull request's code, on ubuntu-latest, so it may hold the CI App's key.
+#
+# Only a branch of this repository. Dependabot's and release-please's branches are theirs to
+# rewrite, and are left alone.
+
+on:
+  workflow_call:
+    inputs:
+      dispatch:
+        description: the workflows to run on the branch after a GITHUB_TOKEN push, one per line
+        type: string
+        default: |
+          ci.yml
+          pr-policy.yml
+      runs-on:
+        description: The `fix` job's runner, as JSON, a label or a list of labels
+        type: string
+        default: '["ubuntu-latest"]'
+      client-id:
+        description: "ci.github-app: the CI App's client ID; empty pushes with GITHUB_TOKEN"
+        type: string
+        default: ""
+    secrets:
+      APP_PRIVATE_KEY:
+        required: false
+
+permissions: {}
+
+env:
+  FORCE_COLOR: "1"
+
+jobs:
+  fix:
+    name: fix
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !startsWith(github.head_ref, 'release-please--')
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 60
+    permissions:
+      contents: read # the checkout; this job runs the PR's code and holds no write token
+    outputs:
+      empty: ${{ steps.fix.outputs.empty }}
+    steps:
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        if: runner.environment == 'github-hosted'
+        with:
+          determinate: false
+
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        if: runner.environment == 'github-hosted'
+        with:
+          diagnostic-endpoint: ""
+          use-flakehub: false
+
+      - id: engine
+        name: The odoo-nix flake.lock pins
+        run: |
+          set -euo pipefail
+          node="$(jq -c '.nodes[.nodes.root.inputs["odoo-nix"]].locked' flake.lock)"
+          case "$(jq -r .type <<<"$node")" in
+            github) ref="$(jq -r '"github:\(.owner)/\(.repo)/\(.rev)"' <<<"$node")" ;;
+            git) ref="$(jq -r '"git+\(.url)?rev=\(.rev)"' <<<"$node")" ;;
+            *) echo "::error::flake.lock's odoo-nix input is neither a github nor a git input"; exit 1 ;;
+          esac
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "ODOO_NIX_EXPECT_REV=$(jq -r .rev <<<"$node")" >> "$GITHUB_ENV"
+
+      # prek as `odoo-nix gate lint` runs it: in the lint shell, over the committed config.
+      - name: prek, in the lint shell
+        env:
+          ENGINE: ${{ steps.engine.outputs.ref }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/odoo-prek" <<'EOF'
+          #!/usr/bin/env bash
+          expr="let e = builtins.getFlake \"$ENGINE\"; in e.lib.standards.lintShell { system = builtins.currentSystem; root = /. + builtins.getEnv \"PWD\"; }"
+          exec nix develop --impure --expr "$expr" -c prek "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/odoo-prek"
+          echo "ENGINE=$ENGINE" >> "$GITHUB_ENV"
+
+      - id: fix
+        uses: Avunu/nix-devops/.github/actions/pre-commit-autofix@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
+        with:
+          prek: '"$RUNNER_TEMP/odoo-prek"'
+          patch: ${{ runner.temp }}/autofix/fix.patch
+
+      - if: steps.fix.outputs.empty == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: autofix-patch
+          path: ${{ runner.temp }}/autofix/
+
+  push:
+    name: push
+    needs: fix
+    if: needs.fix.outputs.empty == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the push
+      actions: write # the dispatch, when there is no App
+      pull-requests: write # the comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: autofix-patch
+          path: ${{ runner.temp }}/autofix
+
+      - id: app
+        name: Whether the caller passes a GitHub App
+        env:
+          ENABLED: ${{ inputs.client-id != '' && secrets.APP_PRIVATE_KEY != '' }}
+        run: echo "enabled=$ENABLED" >> "$GITHUB_OUTPUT"
+
+      - if: steps.app.outputs.enabled == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      # An App's push starts the checks itself; GITHUB_TOKEN's starts none, so they are dispatched.
+      - uses: Avunu/nix-devops/.github/actions/pre-commit-autofix-push@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
+        with:
+          patch: ${{ runner.temp }}/autofix/fix.patch
+          push-token: ${{ steps.app-token.outputs.token || github.token }}
+          dispatch: ${{ steps.app.outputs.enabled != 'true' && inputs.dispatch || '' }}

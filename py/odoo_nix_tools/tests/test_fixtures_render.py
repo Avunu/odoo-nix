@@ -199,6 +199,30 @@ class Matrix(SyncCase):
         )
         self.assertNotIn("submodule-client-id", deps["jobs"]["deps"]["with"])
 
+    def test_autofix_is_off_until_asked_for(self) -> None:
+        root = self.profile_fixture("standards-addons", "example-org")
+        self.write(root)
+        path = root / ".github/workflows/autofix.yml"
+        self.assertFalse(path.exists())
+        config = root / "nix/pyproject.toml"
+        text = config.read_text()
+        table = "[tool.odoo-nix.ci]\n"
+        config.write_text(
+            text.replace(table, table + "autofix = true\n")
+            if table in text
+            else f"{text}\n{table}autofix = true\n"
+        )
+        self.commit(root)
+        self.write(root)
+        job = yaml.safe_load(path.read_text())["jobs"]["autofix"]
+        self.assertIn("/odoo-autofix.yml@", job["uses"])
+        self.assertEqual(job["permissions"]["contents"], "write")
+        self.assertEqual(job["with"]["client-id"], "${{ vars.EXAMPLE_CI_APP_ID }}")
+        self.assertEqual(
+            job["secrets"],
+            {"APP_PRIVATE_KEY": "${{ secrets.EXAMPLE_CI_PRIVATE_KEY }}"},
+        )
+
     def test_ports(self) -> None:
         root = self.synced("standards-addons", "example-org")
         text = (root / ".github/workflows/port.yml").read_text()

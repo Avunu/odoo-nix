@@ -38,6 +38,15 @@
       ]
     },
     {
+      "path": ".github/workflows/autofix.yml",
+      "template": "github/workflows/autofix.yml.j2",
+      "strategy": "whole",
+      "module": "ci",
+      "when": "cfg.ci.autofix and 'lint' in gates",
+      "header": "yaml",
+      "uses": ["ci.autofix", "ci.runs-on", "ci.github-app"]
+    },
+    {
       "path": ".github/workflows/pr-policy.yml",
       "template": "github/workflows/pr-policy.yml.j2",
       "strategy": "whole",

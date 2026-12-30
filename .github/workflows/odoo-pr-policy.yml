@@ -43,7 +43,7 @@ jobs:
       contents: read # the checkout
       pull-requests: read # the PR's title and base, and the open PRs it may be stacked on
     steps:
-      - uses: Avunu/nix-devops/.github/actions/clear-runner@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,7 +55,7 @@ jobs:
         with:
           determinate: false
 
-      - uses: Avunu/nix-devops/.github/actions/standards-install@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
+      - uses: Avunu/nix-devops/.github/actions/standards-install@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
         with:
           cli: odoo-nix
           engine-input: odoo-nix
@@ -70,7 +70,7 @@ jobs:
           out="$(nix build --no-link --print-out-paths "$ref#committed")"
           echo "$out/bin" >> "$GITHUB_PATH"
 
-      - uses: Avunu/nix-devops/.github/actions/standards-pr-policy@7d98f12bf53cd512b67f7598e0276d390bcd5258 # v1.26.0
+      - uses: Avunu/nix-devops/.github/actions/standards-pr-policy@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
         with:
           cli: odoo-nix
           integration: ${{ inputs.integration-branch }}
