@@ -687,6 +687,8 @@ def _users(cr) -> None:
         "UPDATE res_users SET password = %s WHERE active",
         (_password_hash(DEV_PASSWORD),),
     )
+    # auth_totp_mail_enforce would send a code to an address that is now fake.
+    cr.execute("DELETE FROM ir_config_parameter WHERE key = 'auth_totp.policy'")
     for name, login in (
         ("user_root", "__system__"),
         ("public_user", "public"),

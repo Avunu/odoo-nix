@@ -653,6 +653,7 @@ in
       test "$(q $FORK "select count(*) from x_plant_names where both_names = first_name || ' ' || last_name and code ~ '^[A-Z]{3}-[0-9]{2}-[12]\$'")" = 2
       test "$(q $FORK "select count(distinct last_name) from x_plant_names")" = 1
       test "$(q $FORK "select value from ir_config_parameter where key = 'x.flag'")" = True
+      test "$(q $FORK "select count(*) from ir_config_parameter where key = 'auth_totp.policy'")" = 0
       test "$(q $FORK "select count(*) from res_users where login = 'admin' and password like '\$pbkdf2-sha512\$%'")" = 1
       # The source is as it was.
       test "$before" = "$(partners "$SRC")"

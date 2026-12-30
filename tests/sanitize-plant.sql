@@ -22,6 +22,7 @@ INSERT INTO ir_model_data (module, name, model, res_id) VALUES ('__import__', 'C
 CREATE TABLE x_plant_names (id serial PRIMARY KEY, first_name text, last_name text, both_names text, code text UNIQUE);
 INSERT INTO x_plant_names (first_name, last_name, both_names, code)
 VALUES ('Ezekiel', 'Canarystolz', 'Canarystolz, Ezekiel', 'CNY-41'), ('Naomi', 'Canarystolz', 'Naomi R. Canarystolz', 'CNY-42');
+INSERT INTO ir_config_parameter (key, value) VALUES ('auth_totp.policy', 'employee_required');
 -- A table no rule and no field of Odoo's knows, with the types text hides in.
 CREATE TABLE x_plant (
   id serial PRIMARY KEY, kept text, customer text, required text NOT NULL, short varchar(4) NOT NULL,
