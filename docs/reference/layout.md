@@ -87,6 +87,7 @@ nix build -L .#checks.x86_64-linux.<NAME>        # one check
 | `scaffold`, `odoo-init-unit` | `odoo-init` offline: every flag and exit code, and its pieces. |
 | `odoo-module-cli`, `odoo-module-unit` | `odoo module add`, `add-bundle` and `remove` offline, and their pieces. |
 | `relock`, `relock-stale-lock` | A project's `nix run .#relock` offline over a stale lock, and that it evaluates where the dev shell does not. |
+| `sanitize-unit`, `cli-sanitize-<18\|19\|20>` | `odoo db sanitize`'s rules and its search for real values, without a database; then `odoo db fork` and `odoo db sanitize` on real Odoo and PostgreSQL 18, with `tests/sanitize-plant.sql` planted and looked for in the dump, and Odoo updating the result. |
 | `relock-odoo-ls-hashes` | `tests/relock-odoo-ls-hashes.py`: the hashes file it writes for a lock, and its refusals, with a fake `nix` standing in for the fetch, offline. |
 | `sources`, `bootstrap`, `bootstrap-lock-*`, `repair` | Shell entry's submodule checkout, the fresh-clone bootstrap, and settling submodules Nix cannot read. |
 | `db-nocow` | The btrfs NOCOW handling (Linux). |

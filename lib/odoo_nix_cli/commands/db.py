@@ -1,5 +1,5 @@
 """`odoo db ...` -- database lifecycle: list/create/provision/upgrade/migrate/
-duplicate/rename/drop/backup/restore.
+duplicate/fork/sanitize/rename/drop/backup/restore.
 
 Every mutating command here is a thin wrapper around Odoo's database
 management (odoo_db: odoo.service.db through 19.0, odoo.modules.db from 20.0 --
@@ -16,6 +16,7 @@ import contextlib
 import datetime as dt
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,7 +30,8 @@ import click
 from rich.console import Console
 from rich.table import Table
 
-from .. import migrate_plan, odoo_db, odooenv, testrun
+from .. import fork as forking
+from .. import migrate_plan, odoo_db, odooenv, sanitize, testrun
 from .._migrate import migrate as flow
 from ..backups import BackupError, backups
 from ..progress import MigrationProgress
@@ -689,6 +691,166 @@ def db_duplicate(ctx, source, dest, neutralize):
     _load(ctx)
     odoo_db.duplicate(source, dest, neutralize=neutralize)
     console.print(f"[green]✓[/] duplicated '{source}' → '{dest}'")
+
+
+def _current_branch() -> str | None:
+    result = subprocess.run(
+        ["git", "-C", str(odooenv.repo_root()), "branch", "--show-current"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.stdout.strip() or None
+
+
+@db_group.command("fork")
+@click.argument("name", required=False)
+@click.option(
+    "--from",
+    "source",
+    default=None,
+    help="The database to fork (default: the project's).",
+)
+@click.pass_context
+def db_fork(ctx, name, source):
+    """Fork a database into NAME, by default the git branch's name.
+
+    On PostgreSQL 18 and a copy-on-write filesystem (btrfs, XFS, APFS) the fork
+    shares the original's blocks, so it takes no time and no space to speak of.
+    Anywhere else it is a full copy. The filestore is shared either way.
+    """
+    odoo_config = _load(ctx)
+    source = odooenv.resolve_database(source, odoo_config)
+    if not source:
+        raise click.UsageError(
+            "no database to fork: pass --from, or configure one (db_name / $ODOO_NIX_DB)."
+        )
+    wanted = name or _current_branch()
+    if not wanted:
+        raise click.UsageError(
+            "no NAME given, and no git branch to name the fork after."
+        )
+    dest = forking.database_name(wanted)
+    if not dest:
+        raise click.UsageError(f"'{wanted}' has nothing a database can be named after.")
+    if not odoo_db.exists(source) or not _has_odoo_schema(source):
+        raise click.ClickException(f"'{source}' is not an Odoo database.")
+    if odoo_db.exists(dest):
+        raise click.ClickException(
+            f"database '{dest}' already exists. `odoo db drop {dest}` removes it."
+        )
+    filestore = Path(odoo_config.filestore(dest))
+    if filestore.exists():
+        raise click.ClickException(
+            f"{filestore} is already there, without its database."
+        )
+
+    import odoo.sql_db
+
+    odoo.sql_db.close_db(source)
+    start = time.monotonic()
+    try:
+        cloned = forking.fork_database(_raw_connect, source, dest)
+        forking.fork_filestore(Path(odoo_config.filestore(source)), filestore)
+    except BaseException:
+        # `dest` did not exist above, so whatever is there now is this run's.
+        if odoo_db.exists(dest):
+            odoo_db.drop(dest)
+        raise
+    elapsed = time.monotonic() - start
+    how = "forked" if cloned else "copied (no copy-on-write here)"
+    say(f"[green]✓[/] {how} '{source}' → '{dest}'  ({elapsed:.1f}s)")
+    say(f"  Run Odoo on it: odoo server -d {dest}")
+
+
+def _sanitize_rules(db_name: str) -> list[sanitize.Rules]:
+    """odoo-nix's rules, then each installed module's data/sanitize.toml, a
+    module after the ones it depends on."""
+    import odoo.sql_db
+    from odoo.tools.misc import file_open, topological_sort
+
+    with odoo.sql_db.db_connect(db_name).cursor() as cr:
+        cr.execute(
+            """
+            SELECT m.name, coalesce(array_agg(d.name ORDER BY d.name)
+                                    FILTER (WHERE d.name IS NOT NULL), '{}')
+              FROM ir_module_module m
+              LEFT JOIN ir_module_module_dependency d ON d.module_id = m.id
+             WHERE m.state IN ('installed', 'to upgrade', 'to remove')
+             GROUP BY m.name ORDER BY m.name
+            """
+        )
+        modules = topological_sort(dict(cr.fetchall()))
+    rules = [sanitize.builtin_rules()]
+    for module in modules:
+        path = f"{module}/data/sanitize.toml"
+        with contextlib.suppress(FileNotFoundError), file_open(path) as stream:
+            rules.append(sanitize.Rules.parse(stream.read(), path))
+    return rules
+
+
+@db_group.command("sanitize")
+@click.argument("db_name")
+@click.option(
+    "--plan",
+    is_flag=True,
+    help="Say what would happen to each text column, and change nothing.",
+)
+@click.option("--yes", is_flag=True, help="Skip the confirmation prompt.")
+@click.pass_context
+def db_sanitize(ctx, db_name, plan, yes):
+    """Replace or blank the personal data in DB_NAME, in place.
+
+    Only on a neutralized copy; it refuses any other database. Text goes unless a
+    rule keeps it: odoo-nix's own, then <module>/data/sanitize.toml. Attachments,
+    messages and credentials go altogether. Every user's password becomes "admin".
+    """
+    odoo_config = _load(ctx)
+    if not odoo_db.exists(db_name) or not _has_odoo_schema(db_name):
+        raise click.ClickException(f"'{db_name}' is not an Odoo database.")
+    try:
+        rules = _sanitize_rules(db_name)
+        if plan:
+            _print_plan(db_name, rules)
+            return
+        if not yes:
+            click.confirm(
+                f"Blank and replace the personal data in '{db_name}', and delete its filestore? "
+                "This cannot be undone.",
+                abort=True,
+            )
+        import odoo.sql_db
+
+        odoo.sql_db.close_db(db_name)
+        conn = _raw_connect(db_name)
+        try:
+            done = sanitize.sanitize(conn, rules, lambda line: say(f"==> {line}"))
+        finally:
+            conn.close()
+    except sanitize.SanitizeError as exc:
+        raise click.ClickException(str(exc)) from None
+    # Every ir_attachment row is gone, so nothing refers to these.
+    filestore = Path(odoo_config.filestore(db_name))
+    if filestore.is_dir():
+        shutil.rmtree(filestore)
+    say(
+        f"[green]✓[/] sanitized '{db_name}': {len(done.by(*sanitize.KINDS, 'clear'))} columns "
+        f"replaced or blanked, {len(done.empty)} tables emptied, {len(done.by('keep'))} kept"
+    )
+    say(f"  Sign in as admin / {sanitize.DEV_PASSWORD}")
+
+
+def _print_plan(db_name: str, rules: list[sanitize.Rules]) -> None:
+    conn = _raw_connect(db_name)
+    try:
+        with conn.cursor() as cr:
+            plan = sanitize.make_plan(cr, rules)
+    finally:
+        conn.close()
+    for _schema, table in plan.empty:
+        click.echo(f"empty\t{table}")
+    for column, action in plan.columns:
+        click.echo(f"{action}\t{column.table}.{column.name}")
 
 
 @db_group.command("rename")

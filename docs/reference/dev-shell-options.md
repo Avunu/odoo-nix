@@ -142,7 +142,8 @@ See [Restore a production backup](../development/restore-from-production.md).
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `postgres.extensions` | function to list of packages | `_: [ ]` | Extensions built into the dev PostgreSQL 16, e.g. `ps: [ ps.postgis ]`. The dev role is a superuser, so a module can create them itself. |
+| `postgres.package` | package | `pkgs.postgresql_16` | The dev PostgreSQL, server and client tools. With `pkgs.postgresql_18`, `odoo db fork` shares blocks instead of copying them on btrfs, XFS and APFS. A data directory belongs to one major version: see [Fork and sanitize a database](../development/fork-and-sanitize.md#postgresql-18). |
+| `postgres.extensions` | function to list of packages | `_: [ ]` | Extensions built into the dev PostgreSQL, e.g. `ps: [ ps.postgis ]`. The dev role is a superuser, so a module can create them itself. |
 | `postgres.noCow` | bool | `true` | On btrfs, keep the data directory off copy-on-write (Linux). See [Memory and disk](../development/memory-and-disk.md). |
 | `ide.enable` | bool | `true` | Create `./.venv` and the merged analysis root. |
 | `ide.vscodeSettings` | bool | `true` | Seed `.vscode/settings.json` (and `extensions.json`) when absent. Never overwrites. |

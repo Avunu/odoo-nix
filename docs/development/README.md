@@ -96,5 +96,6 @@ It exports `PC_TUI_ENABLED=0` and `DEVENV_IN_DIRENV_SHELL=true` first, so `deven
 - [Python dependencies and locks](locks.md)
 - [Editors and live reload](editors.md)
 - [Memory and disk](memory-and-disk.md)
+- [Fork and sanitize a database](fork-and-sanitize.md)
 - [Browser tests](browser-tests.md)
 - [Upgrading odoo-nix](upgrading.md)
