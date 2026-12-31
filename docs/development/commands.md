@@ -22,6 +22,7 @@ The dev shell, `services.odoo-nix` and the container image share one `odoo` comm
 | `odoo db duplicate <SRC> <DEST> [--neutralize]` | Copy a database, schema and filestore. |
 | `odoo db fork [NAME] [--from <DB>]` | Fork the project's database, or `<DB>`, into `NAME`, by default the git branch's name. Shares the original's blocks on PostgreSQL 18 and a copy-on-write filesystem. See [Fork and sanitize a database](fork-and-sanitize.md). |
 | `odoo db sanitize <DB> [--plan] [--yes]` | Blank or fake the personal data in a neutralized copy, in place. `--plan` lists what each text column gets and changes nothing. See [Fork and sanitize a database](fork-and-sanitize.md#sanitize). |
+| `odoo db pull [DB] [--at <TIME>] [--list]` | Download a sanitized copy of production, made each night, into the project's database or `<DB>`, overwriting it unless `--no-force`. You sign in in the browser. See [Pull a sanitized copy](fork-and-sanitize.md#pull-a-sanitized-copy). |
 | `odoo db rename <OLD> <NEW>` | Rename a database and its filestore. |
 | `odoo db drop <DB> [--yes]` | Drop a database and its filestore. |
 | `odoo db backup [DB \| --all] [--path <DIR>] [--format zip\|dump] [--keep-days <N>]` | Back up to `<data_dir>/backups/<DB>/` by default. `zip` (the default) is schema and filestore, Odoo's own Database Manager format; `dump` is a `pg_dump` custom-format dump with no filestore. |

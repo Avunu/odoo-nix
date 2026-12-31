@@ -138,6 +138,15 @@ See [Restore a production backup](../development/restore-from-production.md).
 | `restore.migrate` | bool | `true` | Run `odoo db migrate` on a restored database. |
 | `restore.requireDevguard` | bool | `true` | Refuse to restore while `devguard.enable` is false. |
 
+## Sanitized copies of production
+
+See [Pull a sanitized copy](../development/fork-and-sanitize.md#pull-a-sanitized-copy).
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `devData.url` | null or string | `null` | The dev-data service `odoo db pull` signs in to and downloads from, an `https://` address. |
+| `devData.project` | string | `name` | This project's name at the service: its app's name on the cluster. |
+
 ## PostgreSQL, editors and extras
 
 | Option | Type | Default | Description |

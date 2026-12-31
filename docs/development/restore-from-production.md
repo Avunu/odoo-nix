@@ -14,6 +14,8 @@ odoo db restore acme_dev --from acme --at 2026-10-01  # another name, a point in
 odoo db restore acme_dev --from acme --list           # what is there
 ```
 
+Where a project has a dev-data service, [`odoo db pull`](fork-and-sanitize.md#pull-a-sanitized-copy) gives a sanitized copy instead, and needs no key.
+
 Backups live at `s3://$BACKUPS_BUCKET/$BACKUPS_PREFIX/<DATABASE>/<YYYY_MM_DD_HH_MM_SS>.dump[.zip]`, the `auto_backup` naming that `odoo db backup` also uses.
 
 ## 1. The credentials
