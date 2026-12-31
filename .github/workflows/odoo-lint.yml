@@ -37,7 +37,7 @@ jobs:
     permissions:
       contents: read # the checkout
     steps:
-      - uses: Avunu/nix-devops/.github/actions/clear-runner@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@53dbf2341482e51f3c7516a9ebf50a6df6c7973c # v1.30.0
 
       # The whole history (the ratchet compares with the pull request's merge-base), no
       # submodules: nothing here reads them.

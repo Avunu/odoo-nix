@@ -53,7 +53,7 @@ jobs:
     outputs:
       empty: ${{ steps.fix.outputs.empty }}
     steps:
-      - uses: Avunu/nix-devops/.github/actions/clear-runner@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@53dbf2341482e51f3c7516a9ebf50a6df6c7973c # v1.30.0
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,7 +99,7 @@ jobs:
           echo "ENGINE=$ENGINE" >> "$GITHUB_ENV"
 
       - id: fix
-        uses: Avunu/nix-devops/.github/actions/pre-commit-autofix@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
+        uses: Avunu/nix-devops/.github/actions/pre-commit-autofix@53dbf2341482e51f3c7516a9ebf50a6df6c7973c # v1.30.0
         with:
           prek: '"$RUNNER_TEMP/odoo-prek"'
           patch: ${{ runner.temp }}/autofix/fix.patch
@@ -146,7 +146,7 @@ jobs:
           permission-contents: write
 
       # An App's push starts the checks itself; GITHUB_TOKEN's starts none, so they are dispatched.
-      - uses: Avunu/nix-devops/.github/actions/pre-commit-autofix-push@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
+      - uses: Avunu/nix-devops/.github/actions/pre-commit-autofix-push@53dbf2341482e51f3c7516a9ebf50a6df6c7973c # v1.30.0
         with:
           patch: ${{ runner.temp }}/autofix/fix.patch
           push-token: ${{ steps.app-token.outputs.token || github.token }}
