@@ -73,7 +73,7 @@ jobs:
       contents: write # push the re-rendered fixtures to the release PR branch
       pull-requests: read # the open release PR
     steps:
-      - uses: Avunu/nix-devops/.github/actions/clear-runner@b4074c9fe327f8cc6024a35f87de6a25e7338e43 # nix-devops v1.28.0
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@9612af9baa2149a35763d36756124b7ccae63556 # feat/devenv-native-stack
 
       - id: pr
         name: Find the open release PR
