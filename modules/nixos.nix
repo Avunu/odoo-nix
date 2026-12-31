@@ -53,14 +53,31 @@ let
     ;
   cfg = config.services.odoo-nix;
 
-  inherit (cfg) dbName;
+  # The databases the module manages by name: `databases`, or the one dbName
+  # pins. Empty: whatever dbFilter matches, none of them provisioned here.
+  dbNames =
+    if cfg.databases != { } then
+      lib.attrNames cfg.databases
+    else
+      lib.optional (cfg.dbName != null) cfg.dbName;
+  soleDb = if lib.length dbNames == 1 then lib.head dbNames else null;
+  dbNameFilter =
+    if soleDb != null then
+      "^${soleDb}$"
+    else
+      "^(${lib.concatMapStringsSep "|" lib.escapeRegex dbNames})$";
+  selector = cfg.databaseSelector.enable;
+  # With `databases`, one the local server need not create for an extension is
+  # left to the migration, which creates it as Odoo does (template, unaccent)
+  # and can drop it again when provisioning fails.
+  pgDatabases = lib.optionals (cfg.databases == { } || cfg.database.ensureExtensions != [ ]) dbNames;
   socketAuth = cfg.database.createLocally && cfg.database.passwordFile == null;
 
   # The journal-field contract shared with frappe-nix and wordpress-nix
   # (nix-devops lib.journald.fields; docs/conventions.md, Journald
   # vocabulary): APP_SERVICE names the role, APP_SITE the site the unit
   # serves, and a unit this module defines has SyslogIdentifier=odoo-<role>.
-  # With no pinned dbName (multi-database via dbFilter) no one site is
+  # With several databases (`databases`, or dbFilter alone) no one site is
   # served, so APP_SITE is left out rather than guessed. LogExtraFields
   # applies to everything journald attributes to the unit's cgroup --
   # stdout/stderr and syslog alike -- so nginx's access log (syslog, below)
@@ -70,7 +87,7 @@ let
     odooNixBase.journald.fields {
       prefix = "odoo";
       inherit role;
-      site = dbName;
+      site = soleDb;
     };
 
   # What the units that run Odoo may write, under ProtectSystem=strict: the
@@ -201,38 +218,62 @@ let
 
   # The vhost's locations, on the public listener and, for the browser tests,
   # the loopback one (e2e).
-  odooLocations = {
-    "/" = proxy {
-      pass = "http://odoo";
-      extraConfig = ''
-        proxy_redirect off;
-      '';
+  odooLocations =
+    # list_db, which the selector needs, also switches on the database manager:
+    # creating, dropping, downloading and restoring databases, behind nothing
+    # but the master password. Regexes, not prefixes, because Odoo also answers
+    # these under a language prefix (/fr/web/database/manager). The XML-RPC
+    # `db` service is the same operations for a script.
+    lib.optionalAttrs selector {
+      # The login page links to the manager: back to the selector.
+      "~ /web/database/manager$" = {
+        priority = 100;
+        return = "303 /web/database/selector";
+        extraConfig = ''
+          absolute_redirect off;
+        '';
+      };
+      "~ /web/database(?!/selector$)(/|$)" = {
+        priority = 200;
+        return = "404";
+      };
+      "~ ^/xmlrpc/(2/)?db" = {
+        priority = 300;
+        return = "404";
+      };
+    }
+    // {
+      "/" = proxy {
+        pass = "http://odoo";
+        extraConfig = ''
+          proxy_redirect off;
+        '';
+      };
+      # The gevent process under workers, the threaded server itself
+      # without (websocketUpstream).
+      "/websocket" = proxy {
+        pass = "http://${websocketUpstream}";
+        websockets = true;
+      };
+      "/longpolling" = proxy {
+        pass = "http://${websocketUpstream}";
+        websockets = true;
+      };
+      # Where Odoo's X-Accel-Redirect points (nginx.xSendfile). internal:
+      # reachable only through that header, never by a client's request.
+      # Follows data_dir; none when a host unset it (null).
+      "/web/filestore/" = mkIf (xSendfile && dataDir != null) (
+        nginx.internal { alias = "${dataDir}/filestore/"; }
+      );
+      "/web/static/" = proxy {
+        pass = "http://odoo";
+        extraConfig = ''
+          proxy_cache_valid 200 60m;
+          proxy_buffering on;
+          expires 864000;
+        '';
+      };
     };
-    # The gevent process under workers, the threaded server itself
-    # without (websocketUpstream).
-    "/websocket" = proxy {
-      pass = "http://${websocketUpstream}";
-      websockets = true;
-    };
-    "/longpolling" = proxy {
-      pass = "http://${websocketUpstream}";
-      websockets = true;
-    };
-    # Where Odoo's X-Accel-Redirect points (nginx.xSendfile). internal:
-    # reachable only through that header, never by a client's request.
-    # Follows data_dir; none when a host unset it (null).
-    "/web/filestore/" = mkIf (xSendfile && dataDir != null) (
-      nginx.internal { alias = "${dataDir}/filestore/"; }
-    );
-    "/web/static/" = proxy {
-      pass = "http://odoo";
-      extraConfig = ''
-        proxy_cache_valid 200 60m;
-        proxy_buffering on;
-        expires 864000;
-      '';
-    };
-  };
 
   # odoo.conf's INI dialect (lib/odoo-ini.nix, shared with the dev shell):
   # bools as True/False, lists comma-separated, null as the key's absence.
@@ -368,6 +409,12 @@ let
       file = cfg.adminPasswordFile;
     };
 
+  # Read by the migration, when it provisions a database.
+  initialPassword = lib.optional (cfg.autoInit && cfg.initialPasswordFile != null) {
+    name = "initial_password";
+    file = cfg.initialPasswordFile;
+  };
+
   # As the service user, into the state directory it owns (tmpfiles creates
   # it, and data/, before any unit starts). The runtime conf is written to a
   # private temporary file and renamed into place, so Odoo never reads a
@@ -400,37 +447,49 @@ let
   # already migrated this database -- one query. The marker is in the
   # database, so restoring a dump from elsewhere is itself what triggers the
   # next migration.
-  migrateArgs = lib.escapeShellArgs (
-    [
-      "-c"
-      runtimeConf
-      "db"
-      "migrate"
-    ]
-    ++ (if dbName != null then [ dbName ] else [ "--all" ])
-    ++ [ "--if-needed" ]
-    ++ lib.optional mg.full "--full"
-    ++ lib.optionals (cfg.update != [ ]) [
-      "--also"
-      (lib.concatStringsSep "," cfg.update)
-    ]
-    ++ (
-      if mg.snapshot then
-        [
-          "--snapshot"
-          "dump"
-          "--keep"
-          (toString mg.snapshotRetention)
-        ]
-        ++ lib.optional mg.rollbackOnFailure "--rollback"
-      else
-        [
-          "--snapshot"
-          "none"
-        ]
+  migrateArgs =
+    lib.escapeShellArgs (
+      [
+        "-c"
+        runtimeConf
+        "db"
+        "migrate"
+      ]
+      ++ (if dbNames != [ ] then [ (lib.concatStringsSep "," dbNames) ] else [ "--all" ])
+      ++ [ "--if-needed" ]
+      ++ lib.optional mg.full "--full"
+      ++ lib.optionals (cfg.update != [ ]) [
+        "--also"
+        (lib.concatStringsSep "," cfg.update)
+      ]
+      ++ (
+        if mg.snapshot then
+          [
+            "--snapshot"
+            "dump"
+            "--keep"
+            (toString mg.snapshotRetention)
+          ]
+          ++ lib.optional mg.rollbackOnFailure "--rollback"
+        else
+          [
+            "--snapshot"
+            "none"
+          ]
+      )
+      ++ lib.optional cfg.autoInit "--provision-if-empty"
+      ++ lib.concatLists (
+        lib.mapAttrsToList (
+          name: db:
+          lib.optionals (db.modules != null) [
+            "--db-modules"
+            "${name}=${lib.concatStringsSep "," db.modules}"
+          ]
+        ) cfg.databases
+      )
     )
-    ++ lib.optional cfg.autoInit "--provision-if-empty"
-  );
+    # %d: systemd's credentials directory, expanded in ExecStart.
+    + lib.optionalString (initialPassword != [ ]) " --initial-password-file %d/initial_password";
 in
 {
   # Names removed in 2.0.0, each with what replaced it
@@ -662,6 +721,67 @@ in
       description = "Pin to a single database (sets db_name + dbfilter=^name$).";
     };
 
+    databases = mkOption {
+      type = types.attrsOf (
+        types.submodule {
+          options.modules = mkOption {
+            type = types.nullOr (types.listOf types.str);
+            default = null;
+            example = [
+              "sale_management"
+              "crm"
+            ];
+            description = ''
+              What provisioning this database installs besides `base` (with
+              `autoInit`). `null`: the modules `<stateDir>/modules.txt` lists,
+              if there is one. Only the first provisioning reads it: a module
+              added later is installed from Odoo's Apps screen or
+              `odoo module`, as in any database.
+            '';
+          };
+        }
+      );
+      default = { };
+      example = lib.literalExpression ''
+        {
+          acme = { };
+          globex.modules = [ "sale_management" ];
+        }
+      '';
+      description = ''
+        Several separate databases served by this one instance, each with its
+        own users, modules, data and filestore. Sets `db_name` and a
+        `dbfilter` matching exactly these, provisions the new ones
+        (`autoInit`), and migrates all of them before each start: if one
+        fails, those already migrated are restored and Odoo stays down.
+        Removing a name stops serving that database; it is not dropped.
+        Instead of `dbName`.
+      '';
+    };
+
+    databaseSelector.enable = mkOption {
+      type = types.bool;
+      default = lib.length (lib.attrNames cfg.databases) > 1;
+      defaultText = lib.literalExpression "more than one of `databases`";
+      description = ''
+        Offer the databases on the sign-in screen (`/web/database/selector`).
+        Sets `list_db`; with `nginx.enable`, the rest of the database manager
+        (`/web/database/*`, the XML-RPC `db` service) is refused at nginx.
+        Needs `adminPasswordFile`: Odoo's default master password is `admin`.
+      '';
+    };
+
+    initialPasswordFile = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      description = ''
+        A file with the `admin` user's password in a database `autoInit`
+        provisions, read through `LoadCredential`. Without it a new database
+        accepts `admin` / `admin` until someone changes it. It is not applied
+        to a database that already exists.
+      '';
+    };
+
     dbFilter = mkOption {
       type = types.str;
       default = "";
@@ -727,13 +847,14 @@ in
           "postgis_topology"
         ];
         description = ''
-          Extensions to `CREATE EXTENSION IF NOT EXISTS` in `dbName` after the
+          Extensions to `CREATE EXTENSION IF NOT EXISTS` in `dbName` (or each of
+          `databases`) after the
           local server comes up. Unlike the dev shell, the Odoo role here is
           not a superuser, so a module that expects to create an untrusted
           extension itself (OCA's `base_geoengine`, whose `pre_init_hook`
           creates `postgis` and `postgis_topology`) needs them created here,
           as the `postgres` superuser, first. Requires `createLocally` and a
-          pinned `dbName`.
+          pinned `dbName` or `databases`.
         '';
       };
     };
@@ -790,11 +911,13 @@ in
 
     autoInit = mkOption {
       type = types.bool;
-      default = false;
+      default = cfg.databases != { };
+      defaultText = lib.literalExpression "databases != { }";
       description = ''
-        Install `base` into the pinned database when it has no Odoo schema yet
-        (first boot). Without it, an uninitialised database is left alone and
-        odoo.service starts anyway, so a database can be restored into it.
+        Install `base` into the pinned database, or each of `databases`, when
+        it has no Odoo schema yet (first boot). Without it, an uninitialised
+        database is left alone and odoo.service starts anyway, so a database
+        can be restored into it.
       '';
     };
 
@@ -1003,7 +1126,7 @@ in
           inherit (cfg) workers;
           max_cron_threads = cfg.maxCronThreads;
           proxy_mode = cfg.nginx.enable;
-          list_db = cfg.listDb;
+          list_db = cfg.listDb || selector;
           log_level = cfg.logging.level;
           log_db_level = cfg.logging.dbLevel;
         }
@@ -1022,10 +1145,10 @@ in
         // lib.optionalAttrs (cfg.logging.db != false) {
           log_db = if cfg.logging.db == true then "%d" else cfg.logging.db;
         }
-        // lib.optionalAttrs (dbName != null) { db_name = dbName; }
-        # An explicit dbFilter wins over the pinned database's.
-        // lib.optionalAttrs (dbName != null || cfg.dbFilter != "") {
-          dbfilter = if cfg.dbFilter != "" then cfg.dbFilter else "^${dbName}$";
+        // lib.optionalAttrs (dbNames != [ ]) { db_name = lib.concatStringsSep "," dbNames; }
+        # An explicit dbFilter wins over the named databases'.
+        // lib.optionalAttrs (dbNames != [ ] || cfg.dbFilter != "") {
+          dbfilter = if cfg.dbFilter != "" then cfg.dbFilter else dbNameFilter;
         }
         # True, not "all": 18.0 only tests the option's truthiness, 19.0
         # made it a boolean that warns about anything else.
@@ -1054,12 +1177,35 @@ in
           )}'';
       }
       {
-        assertion = cfg.update == [ ] || cfg.dbName != null;
-        message = "services.odoo-nix.update requires a pinned dbName.";
+        assertion = cfg.update == [ ] || dbNames != [ ];
+        message = "services.odoo-nix.update requires a pinned dbName or databases.";
       }
       {
-        assertion = !cfg.autoInit || cfg.dbName != null;
-        message = "services.odoo-nix.autoInit requires a pinned dbName.";
+        assertion = !cfg.autoInit || dbNames != [ ];
+        message = "services.odoo-nix.autoInit requires a pinned dbName or databases.";
+      }
+      {
+        assertion = cfg.dbName == null || cfg.databases == { };
+        message = "services.odoo-nix: set dbName (one database) or databases (several), not both.";
+      }
+      {
+        # Odoo's own rule for a database's name.
+        assertion = lib.all (n: builtins.match "[a-zA-Z0-9][a-zA-Z0-9_.-]+" n != null) (
+          lib.attrNames cfg.databases
+        );
+        message = "services.odoo-nix.databases: a database's name is letters, digits, `_`, `.` and `-`, starting with a letter or digit, at least two characters.";
+      }
+      {
+        assertion = cfg.databases == { } || mg.enable;
+        message = "services.odoo-nix.databases needs migrate.enable: the migration is what provisions and updates each database.";
+      }
+      {
+        assertion = cfg.autoInit || lib.all (db: db.modules == null) (lib.attrValues cfg.databases);
+        message = "services.odoo-nix.databases.<name>.modules is what autoInit installs: with autoInit = false it does nothing.";
+      }
+      {
+        assertion = !selector || cfg.adminPasswordFile != null;
+        message = "services.odoo-nix.databaseSelector needs adminPasswordFile: it switches list_db on, and Odoo's default master password is `admin`.";
       }
       {
         # The raw builtOdoo tree has only odoo-bin, not `odoo db migrate`.
@@ -1077,8 +1223,8 @@ in
         message = "services.odoo-nix.logging.rotate requires logging.file to be set.";
       }
       {
-        assertion = cfg.database.ensureExtensions == [ ] || (cfg.database.createLocally && dbName != null);
-        message = "services.odoo-nix.database.ensureExtensions requires database.createLocally and a pinned dbName.";
+        assertion = cfg.database.ensureExtensions == [ ] || (cfg.database.createLocally && dbNames != [ ]);
+        message = "services.odoo-nix.database.ensureExtensions requires database.createLocally and a pinned dbName or databases.";
       }
     ]
     # nginx chmods its listen socket to 0666, so the directory around it is
@@ -1099,11 +1245,23 @@ in
       }
     ];
 
-    warnings = lib.optional (longpollingSocket && workers == 0) ''
-      services.odoo-nix.http.longpollingSocketPath is set, but workers = 0 starts
-      no gevent process to listen on it: the threaded server answers /websocket
-      on http.socketPath (or http.port). Unset it, or set workers.
-    '';
+    warnings =
+      lib.optional (longpollingSocket && workers == 0) ''
+        services.odoo-nix.http.longpollingSocketPath is set, but workers = 0 starts
+        no gevent process to listen on it: the threaded server answers /websocket
+        on http.socketPath (or http.port). Unset it, or set workers.
+      ''
+      ++ lib.optional (selector && !cfg.nginx.enable) ''
+        services.odoo-nix.databaseSelector without nginx.enable leaves the database
+        manager reachable, protected by the master password alone. Refuse
+        /web/database/* (all but /web/database/selector) and /xmlrpc/db at your
+        own proxy.
+      ''
+      ++ lib.optional (selector && cfg.autoInit && cfg.initialPasswordFile == null) ''
+        services.odoo-nix: a database provisioned now accepts admin / admin, and
+        the selector lists it to anyone. Set initialPasswordFile, or change the
+        password as soon as it is up.
+      '';
 
     users.users = lib.mkMerge [
       (mkIf (cfg.user == "odoo") {
@@ -1192,6 +1350,7 @@ in
         TimeoutStartSec = mg.timeout;
         EnvironmentFile = cfg.environmentFiles;
         ExecStart = "${cfg.package}/bin/odoo ${migrateArgs}";
+        LoadCredential = map (c: "${c.name}:${c.file}") initialPassword;
       }
       // odooHardening
       // journalFields "migrate";
@@ -1281,14 +1440,14 @@ in
     services.postgresql = mkIf cfg.database.createLocally {
       enable = true;
       extensions = cfg.database.extensions;
-      ensureDatabases = lib.optional (dbName != null) dbName;
+      ensureDatabases = pgDatabases;
       ensureUsers = [
         {
           name = cfg.database.user;
           # nixpkgs' ensureDBOwnership asserts that the database is named
           # after the role. A project whose dbName differs ("myshop" owned by
           # "odoo") gets the ownership transferred below instead.
-          ensureDBOwnership = dbName != null && dbName == cfg.database.user;
+          ensureDBOwnership = lib.elem cfg.database.user pgDatabases;
           ensureClauses.createdb = true;
         }
       ];
@@ -1317,14 +1476,17 @@ in
     # ensureDatabases; append so the database exists before the extensions go
     # into it. `IF NOT EXISTS` keeps it idempotent across restarts, and the
     # Odoo role owning the database is what lets it use them afterwards.
-    systemd.services.postgresql-setup.script = mkIf (cfg.database.createLocally && dbName != null) (
+    systemd.services.postgresql-setup.script = mkIf (cfg.database.createLocally && pgDatabases != [ ]) (
       lib.mkAfter (
-        lib.optionalString (dbName != cfg.database.user) ''
-          psql -tAc 'ALTER DATABASE "${dbName}" OWNER TO "${cfg.database.user}"'
-        ''
-        + lib.concatMapStrings (ext: ''
-          psql -d '${dbName}' -tAc 'CREATE EXTENSION IF NOT EXISTS "${ext}"'
-        '') cfg.database.ensureExtensions
+        lib.concatMapStrings (
+          db:
+          lib.optionalString (db != cfg.database.user) ''
+            psql -tAc 'ALTER DATABASE "${db}" OWNER TO "${cfg.database.user}"'
+          ''
+          + lib.concatMapStrings (ext: ''
+            psql -d '${db}' -tAc 'CREATE EXTENSION IF NOT EXISTS "${ext}"'
+          '') cfg.database.ensureExtensions
+        ) pgDatabases
       )
     );
 

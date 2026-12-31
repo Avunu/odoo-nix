@@ -61,6 +61,32 @@ let
     };
   };
   multi = eval { services.odoo-nix.dbFilter = "^%d$"; };
+  declared = eval {
+    services.odoo-nix = {
+      databases = {
+        acme = { };
+        "glo.bex".modules = [
+          "sale"
+          "crm"
+        ];
+      };
+      adminPasswordFile = "/run/agenix/odoo-admin";
+      initialPasswordFile = "/run/agenix/odoo-initial";
+    };
+  };
+  one = eval { services.odoo-nix.databases.acme = { }; };
+  noMaster = eval {
+    services.odoo-nix.databases = {
+      acme = { };
+      globex = { };
+    };
+  };
+  both = eval {
+    services.odoo-nix = {
+      dbName = "acme";
+      databases.globex = { };
+    };
+  };
   toFile = eval {
     services.odoo-nix = {
       dbName = "acme";
@@ -265,6 +291,72 @@ in
       nginx = fields multi "nginx";
     };
   };
+  service-databases-conf = {
+    expected = {
+      db_name = true;
+      dbfilter = true;
+      list_db = true;
+    };
+    actual = {
+      db_name = hasLine declared "db_name=acme,glo.bex";
+      dbfilter = hasLine declared "dbfilter=^(acme|glo\\.bex)$";
+      list_db = hasLine declared "list_db=True";
+    };
+  };
+  service-databases-migrate = {
+    expected = {
+      args = true;
+      credential = [ "initial_password:/run/agenix/odoo-initial" ];
+      failed = [ ];
+    };
+    actual = {
+      args =
+        let
+          exec = (sc declared "odoo-migrate").ExecStart;
+        in
+        lib.all (a: lib.hasInfix a exec) [
+          "acme,glo.bex"
+          "--provision-if-empty"
+          "glo.bex=sale,crm"
+          "--initial-password-file %d/initial_password"
+        ];
+      credential = (sc declared "odoo-migrate").LoadCredential;
+      failed = lib.filter (lib.hasInfix "services.odoo-nix") (failed declared);
+    };
+  };
+  service-databases-postgresql = {
+    expected = {
+      # Created by the migration, unless an extension has to be in them first.
+      ensured = [ ];
+      site = [ ];
+    };
+    actual = {
+      ensured = declared.services.postgresql.ensureDatabases;
+      site = lib.filter (lib.hasPrefix "APP_SITE=") (fields declared "odoo");
+    };
+  };
+  # One declared database is a single-database instance: no selector.
+  service-databases-one = {
+    expected = {
+      list_db = true;
+      filter = true;
+    };
+    actual = {
+      list_db = hasLine one "list_db=False";
+      filter = hasLine one "dbfilter=^acme$";
+    };
+  };
+  service-databases-refused = {
+    expected = {
+      master = true;
+      both = true;
+    };
+    actual = {
+      master = lib.any (lib.hasInfix "databaseSelector needs adminPasswordFile") (failed noMaster);
+      both = lib.any (lib.hasInfix "not both") (failed both);
+    };
+  };
+
   # SyslogIdentifier=odoo-<role> (nix-devops docs/conventions.md, Journald vocabulary).
   service-syslog-identifiers = {
     expected = {

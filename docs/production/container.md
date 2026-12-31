@@ -1,7 +1,7 @@
 ---
 title: The container image
 description: The all-in-one OCI image odoo-nix builds from a project, its entrypoint's environment variables, and its volume and secret contract.
-order: 4
+order: 5
 tags: [containers, oci, docker]
 updated: 2026-10-23
 ---
@@ -24,7 +24,7 @@ The entrypoint writes `/etc/odoo/odoo.conf` at start from environment variables,
 | `ODOO_NIX_DB_HOST` | `db_host` | `db` |
 | `ODOO_NIX_DB_PORT` | `db_port` | `5432` |
 | `ODOO_NIX_DB_USER` | `db_user` | `odoo` |
-| `ODOO_NIX_DB_NAME` | `db_name`, and `dbfilter = ^<NAME>$` | unset |
+| `ODOO_NIX_DB_NAME` | `db_name`, and a `dbfilter` matching it; a comma-separated list serves [several](multiple-databases.md#the-container-image) | unset |
 | `ODOO_NIX_HTTP_PORT` | `http_port` | `8069` |
 | `ODOO_NIX_GEVENT_PORT` | `gevent_port` | `8072` |
 | `ODOO_NIX_WORKERS` | `workers` | `2` |

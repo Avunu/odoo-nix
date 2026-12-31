@@ -6,7 +6,7 @@ tags: [nixos, systemd, nginx, deploy]
 updated: 2026-10-23
 ---
 
-`services.odoo-nix` is a standalone NixOS module, imported separately from the flake-parts module. It runs one Odoo instance per deployment; several databases are served through `dbFilter`.
+`services.odoo-nix` is a standalone NixOS module, imported separately from the flake-parts module. It runs one Odoo instance per deployment, with one database (`dbName`) or [several](multiple-databases.md) (`databases`).
 
 ```nix
 {

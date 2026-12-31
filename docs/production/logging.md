@@ -1,7 +1,7 @@
 ---
 title: Logging
 description: Everything services.odoo-nix logs goes to the journal with APP_SERVICE and APP_SITE fields and real syslog priorities, including nginx's JSON access log and PostgreSQL's slow queries.
-order: 3
+order: 4
 tags: [logging, journald, nginx, postgresql]
 updated: 2026-10-23
 ---
