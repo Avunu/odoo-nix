@@ -4,7 +4,6 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
-    devenv.url = "github:cachix/devenv";
     # Decrypts age secrets into a dev shell. Imported by
     # modules/flake-module.nix, so consumers do not declare it themselves.
     # The agenix *CLI* is deliberately not an input (ryantm/agenix drags
@@ -17,8 +16,9 @@
     };
     # Shared building blocks with frappe-nix: the secrets toolkit
     # (lib.secrets), the backup fetch layer (lib.backups) and the repository
-    # checks (lib.checks). Its own inputs are nixpkgs and flake-parts, both
-    # followed, so it adds one node to a consumer's lock.
+    # checks (lib.checks). And devenv: nix-devops pins and tests it, so a new
+    # one comes with a nix-devops release and is not an input here. nixpkgs and
+    # flake-parts are followed.
     nix-devops = {
       url = "github:Avunu/nix-devops/release";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -372,7 +372,7 @@
       #   built-odoo-<major>, built-odoo-no-odoo-bin-<major>, odoo-init-<major>,
       #   odoo-test-<major>, cli-*-<major>                    run Odoo (Linux only)
       #   odoo-test-ci-18                                     `odoo test --all --fresh-db --coverage --log`, checklog-odoo (Linux only)
-      #   service-<major>, nginx, pdf-hardened                NixOS VM tests (Linux only)
+      #   service-<major>, multi-db-<major>, nginx, pdf-hardened                NixOS VM tests (Linux only)
       checks = forAllSystems (
         pkgs:
         let

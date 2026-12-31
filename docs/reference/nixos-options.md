@@ -29,6 +29,9 @@ See [Run Odoo as a NixOS service](../production/nixos-service.md) for how they f
 | `listDb` | bool | `false` | `list_db`: allow the database manager and listing. |
 | `withoutDemo` | bool | `false` | `without_demo = True`. |
 | `adminPasswordFile` | null or path | `null` | A file with `admin_passwd`, read through `LoadCredential`. |
+| `databases` | attrs of `{ modules }` | `{ }` | [Several databases](../production/multiple-databases.md), instead of `dbName`. `modules` (null or list of strings, default `null`: `<stateDir>/modules.txt`) is what provisioning installs besides `base`. |
+| `databaseSelector.enable` | bool | more than one of `databases` | The database selector on the sign-in screen: `list_db`, with the rest of the database manager refused at nginx. Needs `adminPasswordFile`. |
+| `initialPasswordFile` | null or path | `null` | The `admin` password of a database `autoInit` provisions. |
 | `settings` | attrs of INI sections | `{ }` | `odoo.conf` itself, by section: `settings.options.<key>` is `[options]`. Shows the effective file. No secrets. See [settings](#settings). |
 | `extraEnv` | attrs of strings | `{ }` | More environment for the units and the operator's command. |
 | `environmentFiles` | list of paths | `[ ]` | systemd `EnvironmentFile=`s for `odoo` and `odoo-migrate`, such as the backup credentials. |
@@ -68,7 +71,7 @@ The flat form of 1.0, `settings.<key> = value`, was an alias for `settings.optio
 | `database.user` | string | `"odoo"` | `db_user`. Created with `CREATEDB` locally, and given ownership of `dbName`. |
 | `database.passwordFile` | null or path | `null` | A file with `db_password`, read through `LoadCredential`. |
 | `database.extensions` | function to list of packages | `_: [ ]` | Extensions built into the local server, e.g. `ps: [ ps.postgis ]`. |
-| `database.ensureExtensions` | list of strings | `[ ]` | Extensions created in `dbName` as the superuser. Needs `createLocally` and `dbName`. |
+| `database.ensureExtensions` | list of strings | `[ ]` | Extensions created in `dbName` as the superuser. Needs `createLocally` and `dbName` or `databases`. |
 | `database.slowQueryMs` | null or unsigned int | `null` | `log_min_duration_statement`. Was `logging.slowQueryMs`, which is refused since 2.0.0. Local server only. |
 
 ## Migrations and first start
@@ -81,8 +84,8 @@ The flat form of 1.0, `settings.<key> = value`, was an alias for `settings.optio
 | `migrate.snapshotRetention` | positive int | `3` | Snapshots kept per database. |
 | `migrate.full` | bool | `false` | Update every installed module on each new build. |
 | `migrate.timeout` | string | `"infinity"` | `TimeoutStartSec` of `odoo-migrate`. |
-| `update` | list of strings | `[ ]` | Modules to update on every deploy even when unchanged. Needs `dbName`. |
-| `autoInit` | bool | `false` | Provision an empty `dbName` on first start: `base` and `<stateDir>/modules.txt`. Needs `dbName`. |
+| `update` | list of strings | `[ ]` | Modules to update on every deploy even when unchanged. Needs `dbName` or `databases`. |
+| `autoInit` | bool | `databases != { }` | Provision an empty `dbName`, or each of `databases`, on first start: `base` and `<stateDir>/modules.txt` or its `modules`. Needs one of the two. |
 
 See [Migrations on deploy](../production/operations.md#migrations-on-deploy).
 

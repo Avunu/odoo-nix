@@ -1028,6 +1028,15 @@ in
       }
     );
 
+    # services.odoo-nix.databases: several databases behind one URL.
+    multi-db = nixosTest "multi-db-${major}" (
+      import ./multi-db.nix {
+        inherit pkgs odooCli;
+        odooCliV2 = v2.cli;
+        odooModule = inputs.self.nixosModules.default;
+      }
+    );
+
     # Unix sockets end to end, the odoo_socket graft in a real Odoo (see the
     # file header).
     socket = nixosTest "socket-${major}" (

@@ -14,12 +14,12 @@ The schema follows the code by itself. `odoo-migrate.service` runs
 odoo db migrate <dbName> --if-needed --snapshot dump --keep <snapshotRetention> --rollback
 ```
 
-before every start of `odoo.service` (`--all` when no `dbName` is pinned). It is a oneshot without `RemainAfterExit`, and `odoo.service` both requires it and is ordered after it. So:
+before every start of `odoo.service` (every one of `databases` in place of `<dbName>`, and `--all` when neither is set). It is a oneshot without `RemainAfterExit`, and `odoo.service` both requires it and is ordered after it. So:
 
 - **A deploy** (switch-to-configuration stops `odoo.service` when its unit changes and starts it again) updates exactly the modules whose code or version changed, with Odoo stopped: no worker, cron or `queue_job` runner touches the database mid-update.
 - **A restart of the same build**, a reboot, `systemctl restart odoo` or a crash, costs one query.
 - **A restored dump** carries another build's marker, or none, so the next start migrates it: no manual `-u` after a restore.
-- **A failed migration** is rolled back to its snapshot and `odoo.service` does not start. New code on a schema it was not migrated to fails in ways nothing reports (`queue_job`'s runner quietly pauses itself with `database schema is outdated, -u queue_job required` while every job sits in `pending`), so Odoo stays down and the failure is the unit's, where monitoring sees it. Recover with a fixed deploy or by rolling back the system generation.
+- **A failed migration** is rolled back to its snapshot, together with any other database this run had already migrated, and `odoo.service` does not start. New code on a schema it was not migrated to fails in ways nothing reports (`queue_job`'s runner quietly pauses itself with `database schema is outdated, -u queue_job required` while every job sits in `pending`), so Odoo stays down and the failure is the unit's, where monitoring sees it. Recover with a fixed deploy or by rolling back the system generation.
 
 How `odoo db migrate` decides and what the snapshot is: see [Migrations](../development/migrations.md).
 
