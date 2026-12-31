@@ -1471,8 +1471,8 @@ in
         inherit (shellTools) sources dbNocow;
 
         # CI mode (nix-devops docs/conventions.md, CI mode): ODOO_NIX_CI set to anything but
-        # "", 0 or false skips the interactive steps, turns process-compose's
-        # TUI off and prints a one-line banner.
+        # "", 0 or false skips the interactive steps, lets a script run
+        # `devenv up` and prints a one-line banner.
         ciMode = inputs.nix-devops.lib.ciMode {
           label = "odoo-nix";
           envPrefix = "ODOO";
@@ -2251,14 +2251,11 @@ in
                 };
               };
 
-              # Cross-manager ordering. `process.managers.process-compose.settings`
-              # would be ignored outright: devenv 2.0+ defaults
-              # process.manager.implementation to "native", and that block only
-              # applies under process-compose. `processes.<n>.after` is honoured by
-              # the native manager and translated back into process-compose's
-              # depends_on (@started -> process_started) for older CLIs.
+              # Ready, not started: on a project's first start devenv runs a server for
+              # initdb and stops it again, and Odoo crashes against that one, until
+              # the process manager gives up on it.
               processes.odoo.after = [
-                "devenv:processes:postgres@started"
+                "devenv:processes:postgres"
               ]
               # The catcher before the server, mail guard or not, so a server
               # never sends to a catcher that is not up yet.
