@@ -3,7 +3,7 @@ title: Write the flake by hand
 description: The shape of an odoo-nix project flake and its layout, the options you will change most often, and the variant for a repository of modules that takes OCB as a flake input.
 order: 3
 tags: [flake, flake-parts, configuration]
-updated: 2026-11-17
+updated: 2026-12-31
 ---
 
 ## The project layout
@@ -52,7 +52,7 @@ updated: 2026-11-17
 }
 ```
 
-`odoo-nix.lib.mkFlake` is `flake-parts.lib.mkFlake` with odoo-nix's own inputs (devenv, uv2nix and the rest) merged into yours, so you declare only `odoo-nix` and `nixpkgs.follows`. `self.submodules = true` is what lets Nix read OCB and the module repositories, and it is also why a fresh clone needs its submodules checked out before the flake can be evaluated (see [A fresh clone](../development/README.md#a-fresh-clone)).
+`odoo-nix.lib.mkFlake` is `flake-parts.lib.mkFlake` with odoo-nix's own inputs (nix-devops, uv2nix and the rest) merged into yours, so you declare only `odoo-nix` and `nixpkgs.follows`. `self.submodules = true` is what lets Nix read OCB and the module repositories, and it is also why a fresh clone needs its submodules checked out before the flake can be evaluated (see [A fresh clone](../development/README.md#a-fresh-clone)).
 
 The scaffolder writes `github:Avunu/odoo-nix/release`, which follows every release; `flake.lock` pins the one you have. See [Upgrading odoo-nix](../development/upgrading.md#which-odoo-nix-to-follow).
 

@@ -4,7 +4,7 @@ description: What devenv up runs, how ports are chosen per project, what shell e
 nav_title: Development
 order: 4
 tags: [devenv, development, ports]
-updated: 2026-10-28
+updated: 2026-12-31
 ---
 
 `direnv allow` (or `nix develop --no-pure-eval`) loads the shell. `devenv up` then starts:
@@ -12,6 +12,8 @@ updated: 2026-10-28
 - **PostgreSQL** 16, its data under `.devenv/state`, listening on `127.0.0.1` on the project's database port. The role `settings.options.db_user` is created as a superuser, and the database `dbName` is created empty.
 - **Mailpit**, the mail catcher (`mailpit.enable`, on by default), before the server and whether or not the mail guard is on.
 - **odoo**: `odoo-bin -c odoo.conf --dev=all` from the live checkout, threaded, serving HTTP and websockets in one process. A checkout without `odoo-bin` runs the [same way](commands.md).
+
+`devenv up` prints every process's log until Ctrl-C, which stops the stack. A second `devenv up` follows the stack that is running, and its Ctrl-C leaves that alone. `devenv up -d` starts it in the background and `devenv down` stops it; `devenv processes list`, `logs NAME`, `restart NAME`, `stop NAME` and `start NAME` look at and control the processes from any other terminal in the shell, as [the menu](menu.md) does interactively.
 
 The banner printed on entry names the project, the series, the server's and Mailpit's addresses, and the commands you will use most.
 
@@ -84,7 +86,7 @@ A project scaffolded before the bootstrap existed has a one-line `.envrc`. See [
 ODOO_NIX_CI=1 nix develop --no-pure-eval -c <COMMAND>
 ```
 
-It exports `PC_TUI_ENABLED=0` and `DEVENV_IN_DIRENV_SHELL=true` first, so `devenv up` runs from a script, skips the submodule checkout (the job checks out what it needs), and prints the banner as one line: `odoo-nix: CI mode (<name>, Odoo <series>, http <port>)`. It is read when the shell starts, so one shell serves both.
+It exports `DEVENV_IN_DIRENV_SHELL=true` first, so `devenv up` runs from a script, skips the submodule checkout (the job checks out what it needs), and prints the banner as one line: `odoo-nix: CI mode (<name>, Odoo <series>, http <port>)`. It is read when the shell starts, so one shell serves both.
 
 ## In this section
 

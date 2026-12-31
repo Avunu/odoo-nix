@@ -22,7 +22,7 @@ version: 2
 # updater has nothing valid to resolve and would fight the generator. Generated projects
 # carry their own uv.lock, updated via `odoo-update`.
 updates:
-  # Nix flake inputs — nixpkgs, flake-parts, devenv, nix2container, pyproject-nix,
+  # Nix flake inputs — nixpkgs, flake-parts, nix2container, pyproject-nix,
   # uv2nix, pyproject-build-systems. This is the real dependency set for this repo.
   # Dependabot reads flake.lock directly (schema v7).
   #

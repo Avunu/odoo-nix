@@ -3,7 +3,7 @@ title: Getting started
 description: Scaffold a new Odoo project with odoo-nix, start the development shell and provision your first database.
 order: 2
 tags: [quick-start, devenv, odoo]
-updated: 2026-12-15
+updated: 2026-12-31
 ---
 
 This page takes you from an empty directory to a running Odoo database. If you already have an Odoo tree, read [Migrate an existing tree](scaffolding/migrate.md) first and come back for the shell steps.
@@ -57,7 +57,7 @@ The first entry builds the Python environment, so it takes a while. When it fini
 devenv up
 ```
 
-`devenv up` runs PostgreSQL, Mailpit and the Odoo server (`odoo-bin --dev=all`, threaded). Leave it running in this terminal. Every port is a base plus an offset hashed from the project's name, so several projects run at once. [The development shell](development/README.md#ports) has the details.
+`devenv up` runs PostgreSQL, Mailpit and the Odoo server (`odoo-bin --dev=all`, threaded). Leave it running in this terminal, or start it with `devenv up -d` and stop it with `devenv down`. Every port is a base plus an offset hashed from the project's name, so several projects run at once. [The development shell](development/README.md#ports) has the details.
 
 ## 4. Provision the database
 

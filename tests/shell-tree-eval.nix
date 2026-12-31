@@ -266,12 +266,15 @@ in
         process = true;
         after = true;
         afterGuardOff = true;
+        # Ready, not started: devenv's first start stops its initdb server again.
+        afterPostgres = true;
       };
       actual = {
         inherit ((perSystem { }).config.odoo-nix.mailpit) enable;
         process = on.processes ? mailpit;
         after = lib.elem "devenv:processes:mailpit@started" on.processes.odoo.after;
         afterGuardOff = lib.elem "devenv:processes:mailpit@started" guardOff.processes.odoo.after;
+        afterPostgres = lib.elem "devenv:processes:postgres" on.processes.odoo.after;
       };
     };
   mailpit-off =
