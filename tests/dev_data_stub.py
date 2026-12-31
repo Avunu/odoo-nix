@@ -21,6 +21,16 @@ class Provider(http.server.BaseHTTPRequestHandler):
     nonce = ""
 
     def do_GET(self):
+        here = f"http://{self.headers['Host']}"
+        if self.path == "/.well-known/openid-configuration":
+            self.answer(
+                {
+                    "issuer": here,
+                    "authorization_endpoint": f"{here}/authorize",
+                    "token_endpoint": f"{here}/token",
+                }
+            )
+            return
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
         Provider.nonce = q.get("nonce", "")
         self.send_response(302)
@@ -31,7 +41,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"]))
         claims = {
-            "iss": "stub",
+            "iss": f"http://{self.headers['Host']}",
             "aud": "dev-data",
             "sub": "zoe",
             "exp": time.time() + 60,
@@ -39,7 +49,10 @@ class Provider(http.server.BaseHTTPRequestHandler):
             "groups": self.groups.read_text().split(),
         }
         payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode()
-        body = json.dumps({"id_token": f"e30.{payload.rstrip('=')}.x"}).encode()
+        self.answer({"id_token": f"e30.{payload.rstrip('=')}.x"})
+
+    def answer(self, value):
+        body = json.dumps(value).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

@@ -803,8 +803,7 @@ in
       echo dev-acme > groups
       echo secret > client-secret
       cat > server.json <<EOF
-      {"listen_port": 8480, "url": "http://127.0.0.1:8480", "issuer": "stub",
-       "authorize_url": "http://127.0.0.1:8481/authorize", "token_url": "http://127.0.0.1:8481/token",
+      {"listen_port": 8480, "url": "http://127.0.0.1:8480", "issuer": "http://127.0.0.1:8481",
        "client_id": "dev-data", "client_secret_file": "$PWD/client-secret", "identity_file": "$PWD/identity",
        "source": "$PWD/store", "s3": null, "rclone": "${lib.getExe pkgs.rclone}", "age": "${lib.getExe pkgs.age}",
        "projects": {"acme": {"groups": ["dev-acme"]}}}
