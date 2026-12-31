@@ -32,5 +32,5 @@ The production environment carries the journald log graft (see [Logging](logging
 
 | Target | Use it when | Read |
 | --- | --- | --- |
-| `services.odoo-nix` | You run NixOS. One Odoo instance per host or container, with PostgreSQL local or remote, nginx, secrets from files, migrations before every start and the journal. | [Run Odoo as a NixOS service](nixos-service.md), [Operate a deployment](operations.md), [Logging](logging.md) |
+| `services.odoo-nix` | You run NixOS. One Odoo instance per host or container, with one database or several, with PostgreSQL local or remote, nginx, secrets from files, migrations before every start and the journal. | [Run Odoo as a NixOS service](nixos-service.md), [Operate a deployment](operations.md), [Several databases](multiple-databases.md), [Logging](logging.md) |
 | `container-odoo` | You run containers. One image with Odoo, its HTTP workers, the websocket process and cron; PostgreSQL is external. | [The container image](container.md) |

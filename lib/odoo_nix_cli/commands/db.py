@@ -136,9 +136,25 @@ def db_provision(ctx, db_name, modules_file, no_backup):
     _provision_one(target, Path(modules_file))
 
 
-def _provision_one(target: str, modules_file: Path) -> None:
+def _provision_one(
+    target: str,
+    modules_file: Path,
+    *,
+    modules: list[str] | None = None,
+    password_file: Path | None = None,
+    drop_on_failure: bool = False,
+) -> None:
+    """Create TARGET if needed and install base plus MODULES (default: the
+    names in MODULES_FILE). PASSWORD_FILE replaces the new database's
+    admin/admin password. With DROP_ON_FAILURE, a database this call created
+    is dropped again when it fails: left half installed, the next run would
+    migrate what is there and never install the rest."""
     exists = odoo_db.exists(target)
-    modules = _read_modules_file(modules_file)
+    if modules is None:
+        modules = _read_modules_file(modules_file)
+    # Read before anything is created, so an unreadable or empty file cannot
+    # leave a database behind with admin/admin.
+    password = _read_password_file(password_file) if password_file else None
     say(
         f"==> Provisioning '{target}' with: base,{','.join(modules)}"
         if modules
@@ -154,12 +170,39 @@ def _provision_one(target: str, modules_file: Path) -> None:
         # database) skips straight to run_module_update below instead --
         # _create_empty_database() raises DatabaseExists if called on it.
         odoo_db.create_empty(target)
-    with MigrationProgress(target, console):
-        odooenv.run_module_update(target, install=["base"] + modules)
+    try:
+        with MigrationProgress(target, console):
+            odooenv.run_module_update(target, install=["base"] + modules)
+        if password:
+            _set_admin_password(target, password)
+    except Exception:
+        if drop_on_failure and not exists:
+            say(f"==> dropping the half-provisioned '{target}'")
+            odoo_db.drop(target)
+        raise
     # A fresh install is the checksum baseline: without it, the first
     # migrate after provisioning would update every module all over again.
     _record_success(target)
     console.print(f"[green]✓[/] provisioned '{target}'")
+
+
+def _read_password_file(path: Path) -> str:
+    password = path.read_text().strip()
+    if not password:
+        raise click.ClickException(f"{path} is empty: no initial password to set")
+    return password
+
+
+def _set_admin_password(db_name: str, password: str) -> None:
+    """The `admin` user's password, as Odoo's own database creation sets it."""
+    import odoo.api
+    from odoo.modules.registry import Registry
+
+    with Registry(db_name).cursor() as cr:
+        # 1 is SUPERUSER_ID, whose import path differs between series.
+        env = odoo.api.Environment(cr, 1, {})
+        env.ref("base.user_admin").password = password
+        cr.commit()
 
 
 def _has_odoo_schema(db_name: str) -> bool:
@@ -245,6 +288,17 @@ def _upgrade_one(db_name: str, modules: list[str]) -> None:
 @click.option(
     "--modules-file", default="modules.txt", show_default=True, type=click.Path()
 )
+@click.option(
+    "--db-modules",
+    multiple=True,
+    metavar="DB=MODULES",
+    help="With --provision-if-empty: install these comma-separated modules in DB instead of --modules-file's. Repeatable.",
+)
+@click.option(
+    "--initial-password-file",
+    type=click.Path(),
+    help="With --provision-if-empty: the admin user's password in a newly provisioned database, instead of 'admin'.",
+)
 @click.pass_context
 def db_migrate(
     ctx,
@@ -259,6 +313,8 @@ def db_migrate(
     rollback,
     provision_if_empty,
     modules_file,
+    db_modules,
+    initial_password_file,
 ):
     """Update the modules whose code or version changed, with a snapshot first.
 
@@ -267,6 +323,10 @@ def db_migrate(
     algorithm and parameter, so the three tools agree), and its recorded
     version with its manifest. A database that has never recorded checksums
     is updated in full once, as a baseline.
+
+    With --rollback and several databases, the run is all or nothing: the first
+    failure stops it and restores every database already migrated, so that
+    none is left ahead of the build the others are still on.
     """
     odoo_config = _load(ctx)
     if rollback and (no_backup or snapshot == "none"):
@@ -282,9 +342,50 @@ def db_migrate(
         rollback=rollback,
         provision_if_empty=provision_if_empty,
         modules_file=Path(modules_file),
+        db_modules=_parse_db_modules(db_modules),
+        initial_password_file=Path(initial_password_file)
+        if initial_password_file
+        else None,
     )
     targets = odooenv.list_target_databases(database, all_dbs, odoo_config)
-    _run_multi(targets, lambda name: _migrate_one(name, options))
+    if rollback and len(targets) > 1:
+        _migrate_all_or_nothing(targets, options)
+    else:
+        _run_multi(targets, lambda name: _migrate_one(name, options))
+
+
+def _parse_db_modules(values: tuple[str, ...]) -> dict[str, list[str]]:
+    parsed = {}
+    for value in values:
+        name, sep, modules = value.partition("=")
+        if not sep or not name:
+            raise click.UsageError(f"--db-modules takes DB=MODULES, not {value!r}")
+        parsed[name] = [m.strip() for m in modules.split(",") if m.strip()]
+    return parsed
+
+
+def _migrate_all_or_nothing(targets: list[str], options: MigrateOptions) -> None:
+    # Databases with a schema first (the sort is stable): a failing update
+    # then stops the run before anything new is provisioned.
+    ordered = sorted(
+        targets, key=lambda n: not (odoo_db.exists(n) and _has_odoo_schema(n))
+    )
+    migrated: list[tuple[str, _SnapshotRunner, Path]] = []
+    for name in ordered:
+        try:
+            _migrate_one(name, options, migrated)
+        except Exception:
+            if migrated:
+                say(
+                    f"[bold red]✗ {name} failed; restoring the {len(migrated)} database(s)"
+                    " already migrated in this run[/]"
+                )
+            for done, runner, snap in reversed(migrated):
+                if runner.restore(snap):
+                    say(f"    {done}: database restored from {snap}")
+                else:
+                    say(f"[bold red]    {done}: restore FAILED; its snapshot is {snap}[/]")
+            raise
 
 
 @dataclass
@@ -297,6 +398,8 @@ class MigrateOptions:
     rollback: bool = False
     provision_if_empty: bool = False
     modules_file: Path = Path("modules.txt")
+    db_modules: dict[str, list[str]] = field(default_factory=dict)
+    initial_password_file: Path | None = None
 
 
 def _current_build() -> str | None:
@@ -308,11 +411,23 @@ def _current_build() -> str | None:
     return os.environ.get("ODOO_NIX_BUILD") or None
 
 
-def _migrate_one(db_name: str, options: MigrateOptions | None = None) -> None:
+def _migrate_one(
+    db_name: str,
+    options: MigrateOptions | None = None,
+    migrated: list[tuple[str, _SnapshotRunner, Path]] | None = None,
+) -> None:
+    """Migrate or provision one database. A successful update that took a
+    snapshot is appended to MIGRATED, for a caller that may have to undo it."""
     options = options or MigrateOptions()
     if not (odoo_db.exists(db_name) and _has_odoo_schema(db_name)):
         if options.provision_if_empty:
-            _provision_one(db_name, options.modules_file)
+            _provision_one(
+                db_name,
+                options.modules_file,
+                modules=options.db_modules.get(db_name),
+                password_file=options.initial_password_file,
+                drop_on_failure=True,
+            )
             return
         # Installing or restoring a database is an operator's decision, not a
         # deploy's: say what is missing and succeed, so one uninitialised
@@ -383,6 +498,8 @@ def _migrate_one(db_name: str, options: MigrateOptions | None = None) -> None:
             raise
 
         _record_success(db_name)
+        if migrated is not None and runner is not None:
+            migrated.append((db_name, runner, snap))
         if runner is not None and options.keep:
             runner.prune()
             runner.prune_legacy()

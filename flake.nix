@@ -372,7 +372,7 @@
       #   built-odoo-<major>, built-odoo-no-odoo-bin-<major>, odoo-init-<major>,
       #   odoo-test-<major>, cli-*-<major>                    run Odoo (Linux only)
       #   odoo-test-ci-18                                     `odoo test --all --fresh-db --coverage --log`, checklog-odoo (Linux only)
-      #   service-<major>, nginx, pdf-hardened                NixOS VM tests (Linux only)
+      #   service-<major>, multi-db-<major>, nginx, pdf-hardened                NixOS VM tests (Linux only)
       checks = forAllSystems (
         pkgs:
         let

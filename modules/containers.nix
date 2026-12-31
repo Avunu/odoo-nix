@@ -169,7 +169,11 @@
           [ -n "''${ODOO_NIX_LOG_DB:-}" ] && echo "log_db = ''${ODOO_NIX_LOG_DB}"
           echo "log_db_level = ''${ODOO_NIX_LOG_DB_LEVEL:-warning}"
           [ -n "''${ODOO_NIX_DB_NAME:-}" ] && echo "db_name = ''${ODOO_NIX_DB_NAME}"
-          [ -n "''${ODOO_NIX_DB_NAME:-}" ] && echo "dbfilter = ^''${ODOO_NIX_DB_NAME}$"
+          # A comma-separated list of names serves several databases.
+          if [ -n "''${ODOO_NIX_DB_NAME:-}" ]; then
+            _filter="''${ODOO_NIX_DB_NAME//./\\.}"
+            echo "dbfilter = ^(''${_filter//,/|})$"
+          fi
         } > "$CONF"
 
         [ -f /secrets/db_password ]  && printf 'db_password = %s\n'  "$(cat /secrets/db_password)"  >> "$CONF"
