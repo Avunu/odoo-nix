@@ -384,7 +384,9 @@ def _migrate_all_or_nothing(targets: list[str], options: MigrateOptions) -> None
                 if runner.restore(snap):
                     say(f"    {done}: database restored from {snap}")
                 else:
-                    say(f"[bold red]    {done}: restore FAILED; its snapshot is {snap}[/]")
+                    say(
+                        f"[bold red]    {done}: restore FAILED; its snapshot is {snap}[/]"
+                    )
             raise
 
 
