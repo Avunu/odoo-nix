@@ -983,9 +983,12 @@ def _readable_dump(path: Path) -> None:
 @click.option(
     "--at",
     default=None,
-    help="The newest copy of this date or time (2026-10-02, 2026-10-02T03:00).",
+    help="A copy made before, the newest of this date or time (2026-10-02, "
+    "2026-10-02T03:00), instead of one of now.",
 )
-@click.option("--list", "list_only", is_flag=True, help="List the copies and exit.")
+@click.option(
+    "--list", "list_only", is_flag=True, help="List the copies made before and exit."
+)
 @click.option("--no-cache", is_flag=True, help="Download again even if cached.")
 @click.option(
     "--no-force", is_flag=True, help="Refuse to overwrite a database that exists."
@@ -1007,8 +1010,9 @@ def db_pull(ctx, db_name, at, list_only, no_cache, no_force, migrate, port):
     """Download a sanitized copy of production into DB_NAME, by default the
     project's database, which is overwritten.
 
-    You sign in in the browser; there is no key to have. The copy is made each
-    night. Everybody's password in it is "admin".
+    You sign in in the browser; there is no key to have. The copy is of
+    production as it is now, and is made while you wait, unless one was made
+    minutes ago. Everybody's password in it is "admin".
     """
     url = os.environ.get("ODOO_NIX_DEV_DATA_URL")
     project = os.environ.get("ODOO_NIX_DEV_DATA_PROJECT")
@@ -1035,13 +1039,14 @@ def db_pull(ctx, db_name, at, list_only, no_cache, no_force, migrate, port):
             )
     try:
         with _dev_data.sign_in(url, project, port=port, say=say) as session:
-            copies = session.copies()
             if list_only:
-                for copy in copies:
+                for copy in session.copies():
                     click.echo(f"{copy.name}  {_human_size(copy.size)}")
                 return
             path = session.fetch(
-                _dev_data.pick(copies, at),
+                _dev_data.pick(session.copies(), at)
+                if at is not None
+                else session.current(say=say),
                 _restore_cache_dir(),
                 use_cache=not no_cache,
                 say=say,
