@@ -62,7 +62,7 @@ tests.changed-only = true
 
 | The pull request changes | Tests that run |
 | --- | --- |
-| what Odoo loads from an addon: its Python, XML and CSV files, and `static/` | all: the addons share one database and one web client, so it may change what any test sees |
+| what Odoo loads from an addon: its Python, XML, CSV and SQL files, and `static/` | all: the addons share one database and one web client, so it may change what any test sees |
 | another file of an addon, such as the sources of a frontend, or a helper in its `tests/` | the addon's own, and those of every addon that depends on it or whose code names it (an import, or a string such as a file's path). A test file that names one of these runs too, without the rest of its addon |
 | a `tests/test_*.py` | its own, and those of the test files that import from it |
 | `docs/` or Markdown in the root | none |

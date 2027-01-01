@@ -87,10 +87,11 @@ class Everything(Exception):
 
 @dataclass(frozen=True)
 class _Code:
-    """What one file names, and the classes it defines."""
+    """What one file names, the classes it defines, and whether those are all its tests."""
 
     names: frozenset[str]
     classes: tuple[str, ...]
+    plain: bool
 
 
 def _test_file(path: PurePosixPath) -> str | None:
@@ -128,6 +129,31 @@ def changed_parts(
     return whole, files
 
 
+def _plain(node: ast.stmt) -> bool:
+    """Whether a statement of a test file makes no test class but one it spells out: a call
+    (``make_tests(globals())``), a loop, ``TestX = type(...)`` or a class decorator other
+    than ``tagged`` may."""
+    if isinstance(node, ast.ClassDef):
+        return all(
+            isinstance(d, ast.Call)
+            and isinstance(d.func, ast.Name | ast.Attribute)
+            and (d.func.id if isinstance(d.func, ast.Name) else d.func.attr) == "tagged"
+            for d in node.decorator_list
+        )
+    if isinstance(node, ast.Assign | ast.AnnAssign):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        return all(
+            isinstance(name, ast.Name) and not name.id.startswith("Test")
+            for target in targets
+            for name in (target.elts if isinstance(target, ast.Tuple) else [target])
+        )
+    if isinstance(node, ast.Expr):
+        return isinstance(node.value, ast.Constant)
+    return isinstance(
+        node, ast.Import | ast.ImportFrom | ast.FunctionDef | ast.AsyncFunctionDef
+    )
+
+
 def _read(path: Path, names: re.Pattern[str]) -> _Code:
     try:
         tree = ast.parse(path.read_bytes())
@@ -136,6 +162,7 @@ def _read(path: Path, names: re.Pattern[str]) -> _Code:
     return _Code(
         frozenset(named(tree, names)),
         tuple(node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)),
+        all(map(_plain, tree.body)),
     )
 
 
@@ -171,14 +198,14 @@ def select(
     for addon, paths in sources.items():
         for path in paths:
             code = _read(path, names)
-            if path in tests and code.classes:
+            if path in tests and code.classes and code.plain:
                 files[addon, tests[path]] = code
             elif path.match("tests/__init__.py"):
                 # It imports every test file, to have Odoo find them.
                 uses[addon] |= code.names - set(tests.values())
             else:
                 uses[addon] |= code.names
-    # A changed test file that is gone, or defines no class to select it by.
+    # A changed test file that is gone, or whose tests its classes do not tell.
     whole |= {addon for addon, test in changed_files if (addon, test) not in files}
     hit = {key for key in changed_files if key in files}
     while True:

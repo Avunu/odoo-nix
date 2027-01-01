@@ -50,6 +50,7 @@ class Select(unittest.TestCase):
     def test_everything(self) -> None:
         # What Odoo loads from an addon changes the database and web client all share.
         for changed in (
+            "custom/app/data/a.sql",
             "custom/app/models/a.py",
             "custom/app/__manifest__.py",
             "custom/app/views/a.xml",
@@ -114,6 +115,36 @@ class Select(unittest.TestCase):
         for name in ("test_made.py", "test_gone.py"):
             got = self.select(f"custom/tool/tests/{name}")
             self.assertEqual(got, Selection(("tool",)))
+
+    def test_a_test_file_that_makes_tests_as_it_loads(self) -> None:
+        # Its classes are not all its tests, so its addon runs whole.
+        for made in (
+            "make_tests(globals())",
+            "for n in range(3):\n    globals()[f'Test{n}'] = type(f'Test{n}', (Base,), {})",
+            "TestMade = make_test()",
+            "globals()['TestMade'] = make_test()",
+            "@parameterized_class([{'n': 1}])\nclass TestN: pass",
+        ):
+            with self.subTest(made):
+                own = f"from x import Base\nclass TestTool: pass\n{made}\n"
+                self.write("tool", "tests/test_own.py", own)
+                got = self.select("custom/tool/tests/test_own.py")
+                self.assertEqual(got, Selection(("tool",)))
+
+    def test_a_usual_test_file_runs_alone(self) -> None:
+        self.write(
+            "tool",
+            "tests/test_own.py",
+            '"""Doc."""\nimport logging\nfrom odoo.tests import common, tagged\n'
+            "_logger = logging.getLogger(__name__)\nA, B = 1, 2\nC: int = 3\n"
+            "def helper(): pass\n"
+            "@tagged('post_install')\nclass TestTool: pass\n"
+            "@common.tagged('x')\nclass TestMore: pass\n",
+        )
+        got = self.select("custom/tool/tests/test_own.py")
+        self.assertEqual(
+            got, Selection((), (("tool", "TestMore"), ("tool", "TestTool")))
+        )
 
     def test_an_addons_own_code_or_its_tests_helper(self) -> None:
         # Then any of its tests may use it, and so may those of what stands on it.
