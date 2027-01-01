@@ -1000,6 +1000,29 @@ in
           };
         };
 
+        # `odoo db pull`: a sanitized copy of production from the dev-data
+        # service (nix-devops's lib.devData). Neither is a secret: the service
+        # asks who is there.
+        devData = {
+          url = mkOption {
+            type = types.nullOr (types.strMatching "https://[^[:space:]]+");
+            default = null;
+            example = "https://dev-data.example.com";
+            description = ''
+              The service `odoo db pull` downloads sanitized copies of the
+              production database from. Null: the command says it is not set.
+            '';
+          };
+
+          project = mkOption {
+            type = types.nonEmptyStr;
+            default = config.odoo-nix.name;
+            defaultText = lib.literalExpression "odoo-nix.name";
+            example = "odoo-acme";
+            description = "This project's name at the service: the name of its app on the cluster.";
+          };
+        };
+
         extraScripts = mkOption {
           type = types.attrsOf types.anything;
           default = { };
@@ -2160,6 +2183,10 @@ in
                 ODOO_NIX_RESTORE_NEUTRALIZE = if cfg.restore.neutralize then "1" else "0";
                 ODOO_NIX_RESTORE_MIGRATE = if cfg.restore.migrate then "1" else "0";
                 ODOO_NIX_RESTORE_REQUIRE_DEVGUARD = if cfg.restore.requireDevguard then "1" else "0";
+              }
+              // lib.optionalAttrs (cfg.devData.url != null) {
+                ODOO_NIX_DEV_DATA_URL = cfg.devData.url;
+                ODOO_NIX_DEV_DATA_PROJECT = cfg.devData.project;
               }
               // cfg.extraEnv;
 

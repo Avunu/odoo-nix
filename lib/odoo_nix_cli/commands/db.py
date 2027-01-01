@@ -30,8 +30,8 @@ import click
 from rich.console import Console
 from rich.table import Table
 
+from .. import _dev_data, migrate_plan, odoo_db, odooenv, sanitize, testrun
 from .. import fork as forking
-from .. import migrate_plan, odoo_db, odooenv, sanitize, testrun
 from .._migrate import migrate as flow
 from ..backups import BackupError, backups
 from ..progress import MigrationProgress
@@ -956,6 +956,104 @@ def db_sanitize(ctx, db_name, plan, yes):
         f"[green]✓[/] sanitized '{db_name}': {len(done.by(*sanitize.KINDS, 'clear'))} columns "
         f"replaced or blanked, {len(done.empty)} tables emptied, {len(done.by('keep'))} kept"
     )
+    say(f"  Sign in as admin / {sanitize.DEV_PASSWORD}")
+
+
+def _readable_dump(path: Path) -> None:
+    """Refuse a dump this pg_restore cannot read, while the database it would
+    replace is still there."""
+    from odoo.tools.misc import find_pg_tool
+
+    listed = subprocess.run(
+        [find_pg_tool("pg_restore"), "--list", str(path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if listed.returncode != 0:
+        raise click.ClickException(
+            f"pg_restore cannot read {path.name}: {listed.stderr.strip()}\n"
+            "If production runs a newer PostgreSQL, set odoo-nix.postgres.package to its version."
+        )
+
+
+@db_group.command("pull")
+@click.argument("db_name", required=False)
+@click.option(
+    "--at",
+    default=None,
+    help="The newest copy of this date or time (2026-10-02, 2026-10-02T03:00).",
+)
+@click.option("--list", "list_only", is_flag=True, help="List the copies and exit.")
+@click.option("--no-cache", is_flag=True, help="Download again even if cached.")
+@click.option(
+    "--no-force", is_flag=True, help="Refuse to overwrite a database that exists."
+)
+@click.option(
+    "--migrate/--no-migrate",
+    default=None,
+    help="Run `odoo db migrate` on the copy (default: on; restore.migrate).",
+)
+@click.option(
+    "--port",
+    type=click.IntRange(0, 65535),
+    default=0,
+    help="The loopback port the sign-in comes back to (default: any free one). "
+    "For a forwarded port over SSH.",
+)
+@click.pass_context
+def db_pull(ctx, db_name, at, list_only, no_cache, no_force, migrate, port):
+    """Download a sanitized copy of production into DB_NAME, by default the
+    project's database, which is overwritten.
+
+    You sign in in the browser; there is no key to have. The copy is made each
+    night. Everybody's password in it is "admin".
+    """
+    url = os.environ.get("ODOO_NIX_DEV_DATA_URL")
+    project = os.environ.get("ODOO_NIX_DEV_DATA_PROJECT")
+    if not url:
+        raise click.ClickException(
+            "this project names no dev-data service (odoo-nix.devData.url)."
+        )
+    if not project:
+        raise click.ClickException(
+            "this project has no name at the dev-data service (odoo-nix.devData.project)."
+        )
+    path = None
+    if not list_only:
+        odoo_config = _load(ctx)
+        db_name = odooenv.resolve_database(db_name, odoo_config)
+        if not db_name:
+            raise click.UsageError(
+                "no DB_NAME given, and none configured (db_name / $ODOO_NIX_DB)."
+            )
+        _require_devguard()
+        if no_force and odoo_db.exists(db_name):
+            raise click.ClickException(
+                f"database '{db_name}' already exists, and --no-force refuses to overwrite it."
+            )
+    try:
+        with _dev_data.sign_in(url, project, port=port, say=say) as session:
+            copies = session.copies()
+            if list_only:
+                for copy in copies:
+                    click.echo(f"{copy.name}  {_human_size(copy.size)}")
+                return
+            path = session.fetch(
+                _dev_data.pick(copies, at),
+                _restore_cache_dir(),
+                use_cache=not no_cache,
+                say=say,
+            )
+    except _dev_data.DevDataError as exc:
+        raise click.ClickException("\n".join([exc.message, *exc.details])) from None
+    _readable_dump(path)
+    if migrate is None:
+        migrate = _env_flag("ODOO_NIX_RESTORE_MIGRATE", True)
+    # Neutralized where it was made. Again here costs a second, and holds
+    # whatever the service sent.
+    _restore_one(db_name, str(path), not no_force, neutralize=True, migrate=migrate)
     say(f"  Sign in as admin / {sanitize.DEV_PASSWORD}")
 
 

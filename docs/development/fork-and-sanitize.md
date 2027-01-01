@@ -34,6 +34,33 @@ A data directory belongs to one major version, and the server refuses another's.
 3. Set the option, run `direnv reload` and `devenv up`.
 4. `odoo db restore <DB> <BACKUP>` for each database.
 
+## Pull a sanitized copy
+
+```bash
+odoo db pull                    # the project's database, from last night's copy
+odoo db pull acme_copy          # into another database
+odoo db pull --at 2026-12-29    # an earlier night's
+odoo db pull --list             # what there is
+```
+
+It opens the browser, you sign in, and the copy is downloaded, restored over the database (`--no-force` refuses instead) and migrated to your checkout's modules. There is no key to have: whoever is in the project's group at the identity provider may pull. Every user's password in it is `admin`.
+
+The copies are sanitized where they are made, on the server, so no real data reaches your machine. They have no attachments. The last two downloads stay in `.devenv/state/odoo-nix/restore/`.
+
+The project names the service, and itself there when its app has another name:
+
+```nix
+odoo-nix.devData = {
+  url = "https://dev-data.example.com";
+  project = "odoo-acme";
+};
+```
+
+The service is part of a [nixos-cluster-orchestration](https://github.com/Avunu/nixos-cluster-orchestration) site (its "Development data"), or runs from nix-devops's `lib.devData.server`.
+
+- **Over SSH**, forward the port the sign-in comes back to: `odoo db pull --port 8765`, with `ssh -L 8765:127.0.0.1:8765`, and open the printed address in your own browser.
+- **"pg_restore cannot read"**: production's PostgreSQL is newer than the dev shell's. Set `odoo-nix.postgres.package` to its version, as for [PostgreSQL 18](#postgresql-18).
+
 ## Sanitize
 
 `odoo neutralize` stops a copy from sending mail, running jobs or taking payments. It leaves every name and record as it was. `odoo db sanitize` removes those:

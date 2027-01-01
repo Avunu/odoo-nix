@@ -775,6 +775,90 @@ in
       grep -q "restored '$DSTDB'" project.log
     '';
 
+    # `odoo db pull` against nix-devops's own service (lib.devData.server), with
+    # a stub identity provider and browser (tests/dev_data_stub.py): signed in, a
+    # member of the project's group gets the copy, neutralized and migrated, and
+    # another user nothing. An existing database survives everything that fails.
+    cli-db-pull = pgCheck "cli-db-pull-${major}" ''
+      SRCDB="odoo_nix_psrc_${major}"
+      DSTDB="odoo_nix_pdst_${major}"
+      odoo() { ${odooCli}/bin/odoo -c ${conf} --db-host "$PGHOST" --db-user "$PGUSER" "$@"; }
+      fails() { # <log> <command...>: the command must fail
+        local log="$1"; shift
+        if "$@" >"$log" 2>&1; then echo "expected to fail: $*" >&2; cat "$log" >&2; exit 1; fi
+      }
+      stub="${pkgs.python3.interpreter} -I ${./dev_data_stub.py}"
+
+      odoo db provision "$SRCDB" --no-backup 2>&1 | tail -n 3
+      psql -q -d "$SRCDB" -c "update res_partner set name = 'From the copy' where id = 1"
+      ${pkgs.age}/bin/age-keygen -pq -o identity 2>/dev/null
+      put() { # <stamp> <file>
+        mkdir -p store/acme
+        ${pkgs.age}/bin/age -r "$(${pkgs.age}/bin/age-keygen -y identity)" \
+          -o "store/acme/$1.$(stat -c %s "$2").$(sha256sum "$2" | cut -d' ' -f1).dump.age" "$2"
+      }
+      pg_dump -Fc "$SRCDB" > copy.dump
+      put 20261229-072416 copy.dump
+
+      echo dev-acme > groups
+      echo secret > client-secret
+      cat > server.json <<EOF
+      {"listen_port": 8480, "url": "http://127.0.0.1:8480", "issuer": "http://127.0.0.1:8481",
+       "client_id": "dev-data", "client_secret_file": "$PWD/client-secret", "identity_file": "$PWD/identity",
+       "source": "$PWD/store", "s3": null, "rclone": "${lib.getExe pkgs.rclone}", "age": "${lib.getExe pkgs.age}",
+       "projects": {"acme": {"groups": ["dev-acme"]}}}
+      EOF
+      $stub serve 8481 groups > provider.log 2>&1 &
+      provider=$!
+      ${
+        lib.getExe (inputs.nix-devops.lib.devData.server { inherit pkgs; })
+      } server.json > server.log 2>&1 &
+      server=$!
+      trap 'kill $provider $server 2>/dev/null || true' EXIT
+      for _ in $(seq 50); do grep -q ready server.log && break; sleep 0.1; done
+      export BROWSER="$stub browse %s"
+
+      # Not set up: said, before anything else.
+      fails unset.log odoo db pull "$DSTDB"
+      grep -q 'odoo-nix.devData.url' unset.log
+      export ODOO_NIX_DEV_DATA_URL=http://127.0.0.1:8480
+      fails unnamed.log odoo db pull "$DSTDB"
+      grep -q 'odoo-nix.devData.project' unnamed.log
+      export ODOO_NIX_DEV_DATA_PROJECT=acme
+
+      odoo db pull --list | tee list.log
+      grep -q '^20261229-072416  ' list.log
+
+      odoo db pull "$DSTDB" 2>&1 | tee pull.log
+      grep -q "restored '$DSTDB'" pull.log
+      grep -q "$DSTDB: up to date" pull.log
+      name() { psql -d "$DSTDB" -tAc "select name from res_partner where id = 1"; }
+      test "$(name)" = 'From the copy'
+      test "$(psql -d "$DSTDB" -tAc "select count(*) from ir_mail_server where name = 'neutralization - disable emails'")" = 1
+
+      # Nothing that fails touches the database that is there.
+      psql -q -d "$DSTDB" -c "update res_partner set name = 'Mine' where id = 1"
+      fails force.log odoo db pull "$DSTDB" --no-force
+      fails at.log odoo db pull "$DSTDB" --at 2001
+      grep -q 'no copy matches 2001' at.log
+      echo 'not a dump' > junk
+      put 20261230-072416 junk
+      fails junk.log odoo db pull "$DSTDB"
+      grep -q 'odoo-nix.postgres.package' junk.log
+      fails guard.log env ODOO_NIX_DEVGUARD=0 ${odooCli}/bin/odoo -c ${conf} --db-host "$PGHOST" --db-user "$PGUSER" db pull "$DSTDB"
+      grep -q devguard guard.log
+      echo staff > groups
+      fails group.log odoo db pull "$DSTDB"
+      grep -q 'none of the groups' group.log
+      test "$(name)" = Mine
+      echo dev-acme > groups
+
+      # The day before's, from the cache, over what is there.
+      odoo db pull "$DSTDB" --at 2026-12-29 --no-migrate 2>&1 | tee again.log
+      grep -q 'cached  20261229-072416.dump' again.log
+      test "$(name)" = 'From the copy'
+    '';
+
     # `odoo db backup --format dump` (no filestore), `--keep-days` pruning,
     # and the project-scoped `odoo project backup`/`odoo project restore`
     # (every database matching dbfilter by default; explicit --restore DB

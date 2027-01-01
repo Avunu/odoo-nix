@@ -4,6 +4,8 @@
 #
 #   _backups.py   the backup fetch layer (lib.backups.module), which
 #                 backups.py lists and downloads remote backups with
+#   _dev_data.py  the client of the dev-data service (lib.devData.module),
+#                 which `odoo db pull` signs in and downloads with
 #   _migrate/     the migrate-on-deploy flow (lib.nixos.migrate.modules:
 #                 migrate.py and the journald.py it imports), whose snapshot
 #                 steps `odoo db migrate` takes (commands/db.py)
@@ -29,6 +31,7 @@ base.python.mergeTrees {
   ];
   files = {
     "_backups.py" = base.backups.module;
+    "_dev_data.py" = base.devData.module;
     "_migrate/__init__.py" = pkgs.writeText "odoo-nix-migrate-init.py" ''
       """nix-devops's migrate flow (lib.nixos.migrate.modules), vendored."""
     '';
