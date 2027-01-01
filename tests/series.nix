@@ -821,7 +821,10 @@ in
       # Not set up: said, before anything else.
       fails unset.log odoo db pull "$DSTDB"
       grep -q 'odoo-nix.devData.url' unset.log
-      export ODOO_NIX_DEV_DATA_URL=http://127.0.0.1:8480 ODOO_NIX_DEV_DATA_PROJECT=acme
+      export ODOO_NIX_DEV_DATA_URL=http://127.0.0.1:8480
+      fails unnamed.log odoo db pull "$DSTDB"
+      grep -q 'odoo-nix.devData.project' unnamed.log
+      export ODOO_NIX_DEV_DATA_PROJECT=acme
 
       odoo db pull --list | tee list.log
       grep -q '^20261229-072416  ' list.log

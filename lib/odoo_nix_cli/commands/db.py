@@ -1012,9 +1012,13 @@ def db_pull(ctx, db_name, at, list_only, no_cache, no_force, migrate, port):
     """
     url = os.environ.get("ODOO_NIX_DEV_DATA_URL")
     project = os.environ.get("ODOO_NIX_DEV_DATA_PROJECT")
-    if not url or not project:
+    if not url:
         raise click.ClickException(
             "this project names no dev-data service (odoo-nix.devData.url)."
+        )
+    if not project:
+        raise click.ClickException(
+            "this project has no name at the dev-data service (odoo-nix.devData.project)."
         )
     path = None
     if not list_only:

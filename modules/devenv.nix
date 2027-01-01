@@ -1015,7 +1015,7 @@ in
           };
 
           project = mkOption {
-            type = types.str;
+            type = types.nonEmptyStr;
             default = config.odoo-nix.name;
             defaultText = lib.literalExpression "odoo-nix.name";
             example = "odoo-acme";
