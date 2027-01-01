@@ -79,7 +79,7 @@ nix build -L .#checks.x86_64-linux.<NAME>        # one check
 | `lock-audit-*` | The stale-lock audit. |
 | `built-odoo-<18\|19\|20>`, `odoo-init-<18\|19\|20>`, `odoo-test-<18\|19\|20>` | The assembled package, `-i base` against an in-sandbox PostgreSQL with no guard rails in production, and the fixture addon's Odoo tests including the guard rails. |
 | `built-odoo-no-odoo-bin-<18\|19\|20>`, `raw-odoo` | The assembled package from an OCB tree without `odoo-bin`, and `lib/raw-odoo.nix` with stand-in trees. |
-| `cli-lifecycle-<18\|19\|20>`, `cli-migrate-<18\|19\|20>`, `cli-project-backup-<18\|19\|20>`, `cli-remote-restore-<18\|19\|20>`, `cli-db-pull-<18\|19\|20>` | The `odoo` command end to end: provision, backup, drop and restore; migrations from build to build, including rollback; project backups; restores from a directory store; `odoo db pull` against nix-devops's service, with a stub identity provider. |
+| `cli-lifecycle-<18\|19\|20>`, `cli-migrate-<18\|19\|20>`, `cli-project-backup-<18\|19\|20>`, `cli-remote-restore-<18\|19\|20>`, `cli-db-pull-<18\|19\|20>` | The `odoo` command end to end: provision, backup, drop and restore; migrations from build to build, including rollback; project backups; restores from a directory store; `odoo db pull` against nix-devops's service, with a stub identity provider and a stand-in for the host that makes the copies. |
 | `devguard-core`, `devguard`, `devguard-baked` | The guard rails, the shared core and odoo-nix's side, without Odoo or a network. |
 | `backups`, `backup-layout` | The backup fetch layer and odoo-nix's naming. |
 | `journald-formatter` | The `odoo_journald` graft. |
