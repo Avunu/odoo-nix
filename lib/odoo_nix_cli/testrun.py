@@ -14,9 +14,11 @@ from __future__ import annotations
 import ast
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import threading
 import tomllib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -123,8 +125,97 @@ def demo_args(major: int) -> list[str]:
 
 
 def tags_for(modules: Sequence[str]) -> str:
-    """`a,b` -> `/a,/b`: each addon's own tests, none of its dependencies'."""
+    """`a,b` -> `/a,/b`: each addon's own tests, none of its dependencies'. `a:Class` is
+    that class's alone."""
     return ",".join(f"/{m}" for m in modules)
+
+
+def test_classes(directory: Path, modules: Sequence[str]) -> dict[tuple[str, str], int]:
+    """The classes the `tests/test_*.py` files of `modules` (addons directly under
+    `directory`) define, as (addon, class), each with how many test methods it defines
+    itself, at least 1: it may inherit more. A file Python cannot parse is skipped: Odoo
+    reports it."""
+    found: dict[tuple[str, str], int] = {}
+    for module in modules:
+        for path in sorted((directory / module / "tests").glob("test_*.py")):
+            try:
+                tree = ast.parse(path.read_bytes())
+            except (OSError, SyntaxError, ValueError):
+                continue
+            for node in tree.body:
+                if not isinstance(node, ast.ClassDef):
+                    continue
+                methods = sum(
+                    isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
+                    and item.name.startswith("test")
+                    for item in node.body
+                )
+                # Two files of an addon may name a class alike: one tag selects both.
+                key = (module, node.name)
+                found[key] = found.get(key, 0) + methods
+    return {key: max(count, 1) for key, count in found.items()}
+
+
+def parse_only(only: str, modules: Sequence[str]) -> list[str]:
+    """`--only`'s `addon` and `addon:Class` items, checked: each names one of `modules`."""
+    items = [item.strip() for item in only.split(",") if item.strip()]
+    if not items:
+        raise OdooTestError("--only names no test")
+    for item in items:
+        addon, colon, name = item.partition(":")
+        if addon not in modules:
+            raise OdooTestError(
+                f"--only: {addon!r} is not one of the addons under test"
+            )
+        if colon and not name.isidentifier():
+            raise OdooTestError(f"--only: {item!r} is not ADDON or ADDON:CLASS")
+    return list(dict.fromkeys(items))
+
+
+def split_tags(directory: Path, only: Sequence[str], parts: int) -> list[str]:
+    """`--test-tags` for `parts` runs that between them run each test of `only` (`addon`,
+    all its own, or `addon:Class`) once, as the one run of `tags_for(only)` does.
+
+    The unit is the test class (`/addon:Class`, which every series' selector reads). The
+    first run takes the whole addons less the classes the others name, so a test this did
+    not find (a class made at import, a file it could not parse) still runs, there. How
+    long a test takes differs more between addons than within one, so each addon's classes
+    are shared out evenly, the one with the most tests first. Fewer runs than `parts` when
+    there are fewer classes."""
+    whole = [item for item in only if ":" not in item]
+    single = {
+        tuple(item.split(":", 1))
+        for item in only
+        if item.partition(":")[0] not in whole
+    }
+    addons = list(dict.fromkeys(item.partition(":")[0] for item in only))
+    counts = dict.fromkeys(single, 1)
+    for key, count in test_classes(directory, addons).items():
+        if key[0] in whole or key in single:
+            counts[key] = count
+    total = [0] * parts
+    shares: list[list[tuple[str, str]]] = [[] for _ in range(parts)]
+    for addon in addons:
+        mine = [0] * parts
+        own = [(count, key) for key, count in counts.items() if key[0] == addon]
+        for count, key in sorted(own, key=lambda item: (-item[0], item[1])):
+            part = min(range(parts), key=lambda i: (mine[i], total[i], i))
+            mine[part] += count
+            total[part] += count
+            shares[part].append(key)
+    named = [[f"{a}:{c}" for a, c in share] for share in shares[1:] if share]
+    rest = [
+        *whole,
+        *(f"{a}:{c}" for a, c in shares[0] if a not in whole),
+    ]
+    less = [
+        f"-/{item}"
+        for share in named
+        for item in share
+        if item.partition(":")[0] in whole
+    ]
+    runs = [",".join([tags_for(rest), *less])] if rest else []
+    return [*runs, *(tags_for(share) for share in named)]
 
 
 #: Attempts at a run whose Odoo could not bind the ports picked for it.
@@ -191,16 +282,23 @@ def odoo_argv(
     major: int,
     db_args: Sequence[str],
     ports: Sequence[str] = (),
+    tags: str | None = None,
 ) -> list[str]:
     """The odoo-bin command line: `-i` into a fresh database, or `-u` on an
-    existing one. `ports` are the `port_args`, if the run is to have its own."""
+    existing one. `ports` are the `port_args`, if the run is to have its own;
+    `tags` the tests to run, all of the modules' own unless given."""
     joined = ",".join(modules)
     argv = [raw, "-c", str(conf_path), "-d", database]
     if fresh:
         argv += ["-i", joined, *demo_args(major)]
     else:
         argv += ["-u", joined]
-    argv += ["--test-enable", "--test-tags", tags_for(modules), "--stop-after-init"]
+    argv += [
+        "--test-enable",
+        "--test-tags",
+        tags_for(modules) if tags is None else tags,
+        "--stop-after-init",
+    ]
     # To stdout, whatever odoo.conf's logfile says: `--log` tees stdout for checklog-odoo,
     # which fails on a file with no log records, and the run's result belongs on screen.
     argv.append("--logfile=")
@@ -234,16 +332,55 @@ def coverage_files(data_file: Path) -> list[Path]:
     )
 
 
+def part_log(log: Path, part: int, parts: int) -> Path:
+    """Where part `part` (from 1) of `parts` writes its output until `join_logs`:
+    `odoo.log` -> `odoo.2-of-4.log`."""
+    return log.with_name(f"{log.stem}.{part}-of-{parts}{log.suffix}")
+
+
+def join_logs(log: Path, pieces: Sequence[Path]) -> None:
+    """Make `log` of `pieces`, one whole run after another, and delete them: lines of
+    runs that went side by side would put one's traceback under another's record, and
+    checklog-odoo reads a record with the lines under it."""
+    with log.open("wb") as sink:
+        for piece in pieces:
+            if piece.is_file():
+                with piece.open("rb") as source:
+                    shutil.copyfileobj(source, sink)
+    for piece in pieces:
+        piece.unlink(missing_ok=True)
+
+
+#: One line of one run at a time on stdout.
+_STDOUT = threading.Lock()
+
+
+def _echo_lines(pending: bytearray, label: bytes, *, last: bool = False) -> None:
+    """Write `pending`'s whole lines to stdout, `label` before each, and keep the rest in
+    it; with `last`, the rest too."""
+    end = len(pending) if last else pending.rfind(b"\n") + 1
+    if not end:
+        return
+    lines = bytes(pending[:end]).splitlines()
+    del pending[:end]
+    with _STDOUT:
+        sys.stdout.buffer.write(b"".join(label + line + b"\n" for line in lines))
+        sys.stdout.buffer.flush()
+
+
 def run(
     argv: Sequence[str],
     env: Mapping[str, str],
     log: Path | None,
     head: bytearray | None = None,
+    label: str = "",
 ) -> int:
     """Run `argv` to its end and return its exit code. With `log`, its output
     (stdout and stderr, in order) is written there as well as to stdout, and
     the first HEAD_BYTES of it are also appended to `head` if given (without
-    `log` the output goes straight to the terminal, and `head` stays empty)."""
+    `log` the output goes straight to the terminal, and `head` stays empty).
+    With `label`, for runs side by side (which need a `log`), stdout gets whole
+    lines, each after the label."""
     if log is None:
         proc = subprocess.Popen(argv, env=dict(env))
         return _wait(proc)
@@ -255,6 +392,7 @@ def run(
         assert proc.stdout is not None
         pipe = proc.stdout.fileno()
         out = sys.stdout.buffer
+        pending = bytearray()
         while True:
             try:
                 chunk = os.read(pipe, 65536)
@@ -267,8 +405,13 @@ def run(
             sink.write(chunk)
             if head is not None and len(head) < HEAD_BYTES:
                 head += chunk[: HEAD_BYTES - len(head)]
+            if label:
+                pending += chunk
+                _echo_lines(pending, label.encode())
+                continue
             out.write(chunk)
             out.flush()
+        _echo_lines(pending, label.encode(), last=True)
         proc.stdout.close()
         return _wait(proc)
 

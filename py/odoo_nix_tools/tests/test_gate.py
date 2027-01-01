@@ -313,6 +313,80 @@ class Test(GateCase):
             {str(root / ".odoo-nix/coverage/.coverage")},
         )
 
+    def addons_with(self, settings: str) -> Path:
+        root = self.addons()
+        config = root / "nix/pyproject.toml"
+        config.write_text(
+            config.read_text().replace(
+                "[tool.odoo-nix]\n", f"[tool.odoo-nix]\n{settings}", 1
+            )
+        )
+        self.assertIn(settings, config.read_text())
+        git(root, "commit", "-q", "-am", "settings")
+        return root
+
+    def changed_only(self, *changes: str) -> tuple[list[list[str]], dict]:
+        """The commands and the steps of a pull request that changes ``changes``."""
+        root = self.addons_with("tests.changed-only = true\ntests.parallel = 3\n")
+        conf = self.tmp / "odoo.conf"
+        conf.write_text("[options]\naddons_path = /x\n")
+        base = git(root, "rev-parse", "HEAD").strip()
+        for name in changes:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("# changed\n" if name.endswith(".py") else "changed\n")
+        if changes:
+            git(root, "add", "--", *changes)
+            git(root, "commit", "-qm", "change")
+        fake = Fake()
+        code, report = self.gate(
+            root, "test", fake, env={"ODOO_RC": str(conf)}, base=base
+        )
+        self.assertEqual(code, 0, report)
+        return fake.calls, {s["name"]: s for s in report["steps"]}
+
+    def test_changed_only_runs_what_a_change_reaches(self) -> None:
+        calls, steps = self.changed_only("fixture_b/src/new.ts")
+        odoo = next(c for c in calls if c[0] == "odoo")
+        self.assertEqual(odoo[2], "fixture_a,fixture_b")
+        self.assertEqual(odoo[-4:-2], ["--parallel", "3"])
+        self.assertEqual(odoo[-2], "--only")
+        self.assertEqual(odoo[-1], "fixture_b")
+        # Part of the suite is not held to the whole suite's floor.
+        report = next(c for c in calls if c[:2] == ["coverage", "report"])
+        self.assertEqual(report[-1], "--fail-under=0")
+        self.assertIn("changes reach", steps["modules"]["reason"])
+
+    def test_changed_only_runs_nothing_for_documentation(self) -> None:
+        calls, steps = self.changed_only("docs/guide.md")
+        self.assertNotIn("odoo", [c[0] for c in calls])
+        for name in ("postgres", "odoo-test", "checklog", "coverage"):
+            self.assertEqual(steps[name]["status"], "skipped")
+            self.assertIn("reach no test", steps[name]["reason"])
+        self.assertEqual(steps["manifestoo"]["status"], "passed")
+
+    def test_changed_only_runs_everything_for_what_all_share(self) -> None:
+        calls, steps = self.changed_only("fixture_b/models/new.py")
+        odoo = next(c for c in calls if c[0] == "odoo")
+        self.assertNotIn("--only", odoo)
+        report = next(c for c in calls if c[:2] == ["coverage", "report"])
+        self.assertNotIn("--fail-under=0", report)
+        self.assertIn("every test: fixture_b/models/new.py", steps["modules"]["reason"])
+
+    def test_changed_only_outside_a_pull_request(self) -> None:
+        root = self.addons_with("tests.changed-only = true\n")
+        conf = self.tmp / "odoo.conf"
+        conf.write_text("[options]\naddons_path = /x\n")
+        for env in (
+            {"GITHUB_EVENT_NAME": "push"},
+            # A pull request whose base was not fetched.
+            {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_BASE_REF": "nowhere"},
+        ):
+            fake = Fake()
+            self.gate(root, "test", fake, env={"ODOO_RC": str(conf), **env})
+            odoo = next(c for c in fake.calls if c[0] == "odoo")
+            self.assertNotIn("--only", odoo)
+
     def test_ci_cluster(self) -> None:
         root = self.addons()
         conf = self.tmp / "odoo.conf"

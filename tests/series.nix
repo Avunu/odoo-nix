@@ -301,8 +301,9 @@ let
   # addons root: `source = ["custom"]` in tools/pyproject.toml resolves
   # against the directory Odoo runs from, the repository root, not the
   # rcfile's. --all leaves out the [[tool.odoo-nix.untested]] addon, the
-  # fresh database goes afterwards, and a planted `_logger.warning` (a
-  # second run, its database kept) makes checklog fail.
+  # fresh database goes afterwards, `--parallel` and `--only` run the tests
+  # they should, and a planted `_logger.warning` (a last run, its database
+  # kept) makes checklog fail.
   odooTestCi = pgCheck "odoo-test-ci-${major}" ''
     export HOME="$TMPDIR"
     cp -r ${workspaceRoot} ws
@@ -374,6 +375,19 @@ let
     probe = files.get("custom/${fixtureAddon}/probe.py")
     assert probe and probe["summary"]["covered_lines"] > 0, sorted(files)
     PY
+
+    # Two runs side by side (tests.parallel): each test once, in one of them, and both
+    # databases gone. Then one class of it alone (tests.changed-only).
+    started() { grep -oE ': Starting [A-Za-z]+\.test_[a-z_]+' "$1" | sort; }
+    odoo test --all --fresh-db --parallel 2 --log parallel.log | tee cli-parallel.log
+    grep -q "^\[1/2\] ==> passed" cli-parallel.log
+    grep -q "^\[2/2\] ==> passed" cli-parallel.log
+    test -z "$(test_dbs)"
+    test -n "$(started parallel.log)"
+    diff <(started .odoo-nix/test/odoo.log) <(started parallel.log)
+    ${lib.getExe checklogOdoo} parallel.log
+    odoo test --all --fresh-db --only ${fixtureAddon}:TestOrm --log only.log
+    diff <(started .odoo-nix/test/odoo.log | grep TestOrm) <(started only.log)
 
     # checklog-odoo, with the series' ignore list: the clean log passes...
     ${lib.getExe checklogOdoo} .odoo-nix/test/odoo.log
