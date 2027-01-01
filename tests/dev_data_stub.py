@@ -1,14 +1,19 @@
 """What `odoo db pull` meets besides nix-devops's service: an identity provider
-that signs in one user, in the groups a file lists, and a browser.
+that signs in one user, in the groups a file lists, a browser, and the host that
+makes the copies.
 
     dev_data_stub.py serve PORT GROUPS_FILE    the provider
     dev_data_stub.py browse URL                follows URL to its end, with cookies
+    dev_data_stub.py make SOCKET NEXT STORE    the host: each copy it is asked for
+                                               is the first file in NEXT, which
+                                               goes to STORE/<project>/
 """
 
 import base64
 import http.cookiejar
 import http.server
 import json
+import socketserver
 import sys
 import time
 import urllib.parse
@@ -66,9 +71,30 @@ class Loopback(http.cookiejar.DefaultCookiePolicy):
         return True
 
 
+class Host(socketserver.StreamRequestHandler):
+    """Says the copy's name once it is in the store, or why there is none."""
+
+    coming: Path
+    store: Path
+
+    def handle(self):
+        project = self.rfile.readline().decode().strip()
+        made = sorted(self.coming.iterdir())
+        if made:
+            (self.store / project).mkdir(parents=True, exist_ok=True)
+            made[0].rename(self.store / project / made[0].name)
+            said = {"name": made[0].name.split(".")[0]}
+        else:
+            said = {"error": "there is no snapshot of the app's data yet"}
+        self.wfile.write(json.dumps(said).encode() + b"\n")
+
+
 if sys.argv[1] == "serve":
     Provider.groups = Path(sys.argv[3])
     http.server.HTTPServer(("127.0.0.1", int(sys.argv[2])), Provider).serve_forever()
+elif sys.argv[1] == "make":
+    Host.coming, Host.store = Path(sys.argv[3]), Path(sys.argv[4])
+    socketserver.UnixStreamServer(sys.argv[2], Host).serve_forever()
 else:
     jar = http.cookiejar.CookieJar(Loopback())
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))

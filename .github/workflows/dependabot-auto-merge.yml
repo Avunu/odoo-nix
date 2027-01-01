@@ -56,7 +56,7 @@ jobs:
     permissions:
       contents: write # gh pr merge --auto
       pull-requests: write # gh pr merge --auto
-    uses: Avunu/nix-devops/.github/workflows/dependabot-auto-merge.yml@53dbf2341482e51f3c7516a9ebf50a6df6c7973c # v1.30.0
+    uses: Avunu/nix-devops/.github/workflows/dependabot-auto-merge.yml@21b6d069b43ee58bb546ad0a82d649ffcb9805d7 # nix-devops v1.31.0
     with:
       exclude-ecosystems: github_actions uv
       review-dependencies: >-
@@ -73,7 +73,7 @@ jobs:
       contents: write # update-branch without the App
       pull-requests: write # update-branch
       actions: write # without the App, dispatch the required checks on the new head
-    uses: Avunu/nix-devops/.github/workflows/dependabot-update-branches.yml@53dbf2341482e51f3c7516a9ebf50a6df6c7973c # v1.30.0
+    uses: Avunu/nix-devops/.github/workflows/dependabot-update-branches.yml@21b6d069b43ee58bb546ad0a82d649ffcb9805d7 # nix-devops v1.31.0
     with:
       dispatch: check.yml pr-policy.yml
     secrets:

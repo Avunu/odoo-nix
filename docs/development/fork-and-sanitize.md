@@ -37,13 +37,13 @@ A data directory belongs to one major version, and the server refuses another's.
 ## Pull a sanitized copy
 
 ```bash
-odoo db pull                    # the project's database, from last night's copy
+odoo db pull                    # the project's database, from production as it is now
 odoo db pull acme_copy          # into another database
-odoo db pull --at 2026-12-29    # an earlier night's
-odoo db pull --list             # what there is
+odoo db pull --at 2026-12-29    # a copy made before
+odoo db pull --list             # the copies made before
 ```
 
-It opens the browser, you sign in, and the copy is downloaded, restored over the database (`--no-force` refuses instead) and migrated to your checkout's modules. There is no key to have: whoever is in the project's group at the identity provider may pull. Every user's password in it is `admin`.
+It opens the browser, you sign in, and the service makes a copy, which can take minutes. One made in the last 15 minutes is given again. The copy is then downloaded, restored over the database (`--no-force` refuses instead) and migrated to your checkout's modules. There is no key to have: whoever is in the project's group at the identity provider may pull. Every user's password in it is `admin`.
 
 The copies are sanitized where they are made, on the server, so no real data reaches your machine. They have no attachments. The last two downloads stay in `.devenv/state/odoo-nix/restore/`.
 
