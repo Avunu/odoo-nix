@@ -37,6 +37,9 @@ import json, os, signal, sys
 keys = ("ODOO_NIX_COVERAGE_RCFILE", "COVERAGE_FILE")
 with open(os.environ["FAKE_ODOO_RECORD"], "w") as f:
     json.dump({{"argv": sys.argv[1:], "env": {{k: os.environ.get(k) for k in keys}}}}, f)
+database = sys.argv[sys.argv.index("-d") + 1]
+with open(os.environ["FAKE_ODOO_RECORD"] + "@" + database, "w") as f:
+    json.dump(sys.argv[1:], f)
 if "-i" in sys.argv:
     with open(os.environ["FAKE_ODOO_DATABASES"], "a") as f:
         f.write(sys.argv[sys.argv.index("-d") + 1] + "\\n")
@@ -57,7 +60,8 @@ if os.environ.get("FAKE_ODOO_COVERAGE") and os.environ.get("ODOO_NIX_COVERAGE_RC
     open(os.environ["COVERAGE_FILE"] + ".host.pid1.X1", "w").close()
 if os.environ.get("FAKE_ODOO_SIGNAL"):
     os.kill(os.getpid(), int(os.environ["FAKE_ODOO_SIGNAL"]))
-sys.exit(int(os.environ.get("FAKE_ODOO_EXIT", "0")))
+if database.endswith(os.environ.get("FAKE_ODOO_EXIT_ONLY", "")):
+    sys.exit(int(os.environ.get("FAKE_ODOO_EXIT", "0")))
 """
 
 MANIFEST = '{{"name": "{name}", "version": "18.0.1.0.0", "installable": {installable}}}'
@@ -580,6 +584,196 @@ class FreshDbTest(Case):
         result = self.invoke("test", "--all", "--fresh-db")
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(self.ran()["argv"][4:6], ["-i", "x"])
+
+
+def selects(spec, addon, name):
+    """Whether Odoo's TagsSelector runs class `name` of `addon` under `spec`, for the two
+    forms used here: `/addon[:Class]`, and the same after a `-`."""
+    takes = False
+    for item in spec.split(","):
+        less, tag = item.startswith("-"), item.removeprefix("-")
+        at, _, cls = tag.removeprefix("/").partition(":")
+        if at == addon and cls in ("", name):
+            if less:
+                return False
+            takes = True
+    return takes
+
+
+class SplitTest(unittest.TestCase):
+    """`split_tags`: whatever the split, each test runs once, in one of the runs."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.every = set()
+        for addon, files in {"a": 7, "b": 3, "c": 1}.items():
+            (self.dir / addon / "tests").mkdir(parents=True)
+            for n in range(files):
+                body = ""
+                for k in range(n % 3 + 1):
+                    name = f"Test{addon.upper()}{n}x{k}"
+                    self.every.add((addon, name))
+                    body += f"class {name}:\n" + "".join(
+                        f"    def test_{i}(self): pass\n" for i in range(n * 5 + k + 1)
+                    )
+                (self.dir / addon / "tests" / f"test_{n}.py").write_text(body)
+
+    def runs(self, only, parts):
+        tags = testrun.split_tags(self.dir, only, parts)
+        return tags, {
+            key: sum(selects(spec, *key) for spec in tags)
+            for key in self.every | {("a", "MadeAtImport"), ("d", "TestD")}
+        }
+
+    def test_each_class_once(self):
+        for parts in range(2, 40):
+            tags, times = self.runs(["a", "b", "c"], parts)
+            self.assertLessEqual(len(tags), parts)
+            self.assertNotIn("", tags)
+            # One this did not find runs too; an addon not under test does not.
+            self.assertEqual(times.pop(("d", "TestD")), 0)
+            self.assertEqual(set(times.values()), {1}, (parts, times))
+
+    def test_a_selection(self):
+        only = ["b", "a:TestA2x1", "a:TestA6x0", "a:MadeAtImport"]
+        for parts in range(2, 12):
+            tags, times = self.runs(only, parts)
+            self.assertNotIn("", tags)
+            want = {k for k in self.every if k[0] == "b"}
+            want |= {("a", "TestA2x1"), ("a", "TestA6x0"), ("a", "MadeAtImport")}
+            self.assertEqual(times, {key: int(key in want) for key in times}, parts)
+
+    def test_classes_alone(self):
+        tags = testrun.split_tags(self.dir, ["a:TestA1x0", "a:TestA6x0"], 4)
+        self.assertEqual(tags, ["/a:TestA6x0", "/a:TestA1x0"])
+
+    def test_even(self):
+        tags = testrun.split_tags(self.dir, ["a"], 2)
+        counts = testrun.test_classes(self.dir, ["a"])
+        load = [sum(n for k, n in counts.items() if selects(t, *k)) for t in tags]
+        self.assertLessEqual(max(load) - min(load), max(counts.values()))
+
+    def test_a_file_python_cannot_read(self):
+        (self.dir / "b" / "tests" / "test_9.py").write_text("class Broken(:\n")
+        tags = testrun.split_tags(self.dir, ["a", "b"], 3)
+        self.assertEqual(
+            [selects(t, "b", "Broken") for t in tags], [True, False, False]
+        )
+
+    def test_parse_only(self):
+        self.assertEqual(testrun.parse_only("b, a:T,b", ["a", "b"]), ["b", "a:T"])
+        for bad in ("", " , ", "z", "z:T", "a:", "a:T.test_x", "a:T-1"):
+            with self.assertRaises(testrun.OdooTestError, msg=bad):
+                testrun.parse_only(bad, ["a", "b"])
+
+
+class ParallelTest(Case):
+    """--parallel: N runs side by side, each with a database and ports of its own."""
+
+    def setUp(self):
+        super().setUp()
+        self.addon("custom", "a")
+        tests = self.root / "custom" / "a" / "tests"
+        tests.mkdir()
+        for n in range(6):
+            (tests / f"test_{n}.py").write_text(
+                f"class T{n}:\n    def test_x(self): pass\n"
+            )
+        self.names = [f"odoo_nix_test_{os.getpid()}_{n}" for n in (1, 2, 3)]
+
+    def parts(self):
+        return [json.loads(Path(f"{self.record}@{n}").read_text()) for n in self.names]
+
+    def test_runs(self):
+        log = self.root / "out" / "odoo.log"
+        result = self.invoke(
+            "test", "a", "--fresh-db", "--parallel", "3", "--log", str(log)
+        )
+        self.assertEqual(result.exit_code, 0, result.output)
+        argvs = self.parts()
+        ports = [p for argv in argvs for p in self.ports(argv)[1::2]]
+        self.assertEqual(len(set(ports)), 6, ports)
+        specs = [argv[argv.index("--test-tags") + 1] for argv in argvs]
+        for n in range(6):
+            self.assertEqual(sum(selects(s, "a", f"T{n}") for s in specs), 1, specs)
+        for argv in argvs:
+            self.assertEqual(argv[argv.index("-i") + 1], "a")
+        self.assertEqual(sorted(self.odoo.calls), [("drop", n) for n in self.names])
+        # Whole lines with their run's number on screen; the log is the runs' own output,
+        # one after another, and their files are gone.
+        for n in (1, 2, 3):
+            self.assertIn(f"[{n}/3] 2026-11-03 10:00:00,000 1 INFO", result.output)
+        lines = log.read_text().splitlines()
+        self.assertEqual(len(lines), 6)
+        self.assertTrue(all(line.startswith("2026-11-03") for line in lines), lines)
+        self.assertEqual([p.name for p in log.parent.iterdir()], ["odoo.log"])
+
+    def test_one_failure_fails_it_and_the_others_finish(self):
+        log = self.root / "odoo.log"
+        result = self.invoke(
+            "test",
+            "a",
+            "--fresh-db",
+            "--parallel",
+            "3",
+            "--log",
+            str(log),
+            env={"FAKE_ODOO_EXIT": "7", "FAKE_ODOO_EXIT_ONLY": "_2"},
+        )
+        self.assertEqual(result.exit_code, 7, result.output)
+        self.assertEqual(len(self.parts()), 3)
+        self.assertEqual(len(log.read_text().splitlines()), 6)
+        self.assertIn("[2/3] ==> Odoo exited 7", result.output)
+        self.assertIn("[3/3] ==> passed", result.output)
+        self.assertEqual(sorted(self.odoo.calls), [("drop", n) for n in self.names])
+
+    def test_coverage_of_every_run(self):
+        rc = self.root / "rc.toml"
+        rc.write_text("")
+        stale = self.root / ".odoo-nix" / "coverage" / ".coverage.old"
+        stale.parent.mkdir(parents=True)
+        stale.write_text("")
+        result = self.invoke(
+            "test",
+            "a",
+            "--fresh-db",
+            "--parallel",
+            "3",
+            "--coverage",
+            str(rc),
+            env={"FAKE_ODOO_COVERAGE": "1"},
+        )
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertFalse(stale.exists())
+
+    def test_fewer_classes_than_runs(self):
+        result = self.invoke(
+            "test", "a", "--fresh-db", "--parallel", "3", "--only", "a:T1"
+        )
+        self.assertEqual(result.exit_code, 0, result.output)
+        argv = self.ran()["argv"]
+        self.assertEqual(argv[argv.index("--test-tags") + 1], "/a:T1")
+        self.assertEqual(argv[argv.index("-d") + 1], f"odoo_nix_test_{os.getpid()}")
+
+    def test_only_without_parallel(self):
+        self.addon("custom", "b")
+        result = self.invoke("test", "a,b", "--fresh-db", "--only", "b,a:T1")
+        self.assertEqual(result.exit_code, 0, result.output)
+        argv = self.ran()["argv"]
+        self.assertEqual(argv[argv.index("-i") + 1], "a,b")
+        self.assertEqual(argv[argv.index("--test-tags") + 1], "/b,/a:T1")
+
+    def test_refused(self):
+        for argv, why in (
+            (["a", "mydb", "--parallel", "2"], "add --fresh-db"),
+            (["a", "--fresh-db", "--only", "z"], "not one of the addons"),
+            (["a", "--fresh-db", "--parallel", "0"], "0"),
+        ):
+            result = self.invoke("test", *argv)
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn(why, result.output)
 
 
 class LogTest(Case):

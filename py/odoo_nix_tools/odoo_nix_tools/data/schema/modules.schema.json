@@ -222,6 +222,18 @@
             "default": true,
             "description": "Fail the test gate on unexpected warnings and errors in Odoo's log."
           },
+          "parallel": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16,
+            "default": 1,
+            "description": "How many runs of Odoo the test gate shares the test classes among, side by side on one runner, each with its own database: for a suite that takes long. Each takes a CPU core and about 1 GB of memory."
+          },
+          "changed-only": {
+            "type": "boolean",
+            "default": false,
+            "description": "On a pull request the test gate runs only the tests its changes can reach: for a change to an addon's tests or to files Odoo does not load (a frontend's sources), those of that addon and of what depends on it or names it; for the documentation, none. Any other change runs them all, and so does every other run (the integration branch's after each merge)."
+          },
           "e2e-suite": {
             "type": "string",
             "default": "",

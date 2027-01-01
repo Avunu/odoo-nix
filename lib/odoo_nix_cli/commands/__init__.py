@@ -10,6 +10,11 @@ import importlib.util
 import os
 import shutil
 import sys
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
 import click
@@ -169,8 +174,26 @@ def shell_cmd(ctx, database):
     default=None,
     help="Also write Odoo's output to this file.",
 )
+@click.option(
+    "--parallel",
+    type=click.IntRange(min=1),
+    default=1,
+    show_default=True,
+    metavar="N",
+    help="With --fresh-db: share the test classes among N runs of Odoo side by side, each "
+    "with its own database and ports. Each takes a CPU core and about 1 GB of memory.",
+)
+@click.option(
+    "--only",
+    default=None,
+    metavar="ADDON[:CLASS],…",
+    help="Install or update all the addons, and run the tests of these addons and test "
+    "classes alone.",
+)
 @click.pass_context
-def test_cmd(ctx, modules, database, all_, fresh_db, keep_db, rcfile, log_path):
+def test_cmd(
+    ctx, modules, database, all_, fresh_db, keep_db, rcfile, log_path, parallel, only
+):
     """Run MODULES' Odoo tests (comma-separated) -- and refuse to call a
     skipped browser tour a pass (replaces the old odoo-test script).
 
@@ -201,6 +224,14 @@ def test_cmd(ctx, modules, database, all_, fresh_db, keep_db, rcfile, log_path):
         raise click.UsageError("give MODULES (comma-separated), or --all.")
     if keep_db and not fresh_db:
         raise click.UsageError("--keep-db keeps the database --fresh-db makes.")
+    if parallel > 1 and not fresh_db:
+        raise click.UsageError(
+            "--parallel gives each run a database of its own: add --fresh-db."
+        )
+    try:
+        wanted = names if only is None else testrun.parse_only(only, names)
+    except testrun.OdooTestError as exc:
+        raise click.UsageError(str(exc)) from exc
     if fresh_db and database:
         raise click.UsageError(
             f"--fresh-db makes its own database: drop {database!r}, or drop --fresh-db."
@@ -210,16 +241,24 @@ def test_cmd(ctx, modules, database, all_, fresh_db, keep_db, rcfile, log_path):
     db_args = odooenv.db_connection_args(ctx.obj)
     odoo_config = odooenv.load_config(conf_path, db_args)
     if fresh_db:
-        target = f"odoo_nix_test_{os.getpid()}"
         # The run has its own database, so a db_name odoo.conf pins (the dev
         # shell's dbName) names nothing here -- and through 19.0 it would stop
         # the drop afterwards: exp_drop refuses any name outside list_dbs(),
         # which a pinned db_name (and no dbfilter) narrows to that one name.
         odooenv.clear_db_name(odoo_config)
-        if odoo_db.exists(target):
-            raise click.ClickException(
-                f"database {target!r} already exists (a test database kept with --keep-db?): drop it first."
-            )
+        tags = (
+            testrun.split_tags(testrun.addons_dir(root, os.environ), wanted, parallel)
+            if parallel > 1
+            else [testrun.tags_for(wanted)]
+        )
+        targets = [f"odoo_nix_test_{os.getpid()}"]
+        if len(tags) > 1:
+            targets = [f"{targets[0]}_{part}" for part in range(1, len(tags) + 1)]
+        for target in targets:
+            if odoo_db.exists(target):
+                raise click.ClickException(
+                    f"database {target!r} already exists (a test database kept with --keep-db?): drop it first."
+                )
     else:
         target = odooenv.resolve_database(
             database or ctx.obj.get("database"), odoo_config
@@ -228,6 +267,7 @@ def test_cmd(ctx, modules, database, all_, fresh_db, keep_db, rcfile, log_path):
             raise click.UsageError(
                 "no database given, and none configured (db_name / $ODOO_NIX_DB)."
             )
+        targets, tags = [target], [testrun.tags_for(wanted)]
 
     _check_tour_prerequisites()
 
@@ -241,12 +281,14 @@ def test_cmd(ctx, modules, database, all_, fresh_db, keep_db, rcfile, log_path):
     raw = odooenv.require_env("ODOO_NIX_RAW_ODOO")
     interface = _config_value(odoo_config, "http_interface")
     how = "installing into a new database" if fresh_db else "updating"
-    try:
+    major = _odoo_major()
+    parts = len(targets)
+
+    def one(part: int, log: Path | None) -> int:
+        """Run part `part` (from 0) to its end: Odoo's exit code."""
+        target, label = targets[part], f"[{part + 1}/{parts}] " if parts > 1 else ""
+        code = 0
         for attempt in range(1, testrun.PORT_ATTEMPTS + 1):
-            if data_file is not None:
-                # A fresh measurement: data a former run left would be combined in.
-                for stale in testrun.coverage_files(data_file):
-                    stale.unlink()
             # The test Odoo serves HTTP (HttpCase, tours -- and test mode
             # spawns the server whatever --no-http says), so it gets ports of
             # its own: odoo.conf's belong to the dev server, or to a CI
@@ -258,16 +300,23 @@ def test_cmd(ctx, modules, database, all_, fresh_db, keep_db, rcfile, log_path):
                 target,
                 names,
                 fresh=fresh_db,
-                major=_odoo_major(),
+                major=major,
                 db_args=db_args,
                 ports=testrun.port_args(http, gevent),
+                tags=tags[part],
+            )
+            # A part's tags name hundreds of classes: how many say enough.
+            what = (
+                f"tags: {tags[part]}"
+                if parts == 1
+                else f"{tags[part].count(':')} test classes {'left to the other parts' if part == 0 else 'of its own'}"
             )
             click.echo(
-                f"==> Testing {','.join(names)} on '{target}' ({how}; tags: {testrun.tags_for(names)}; "
+                f"{label}==> Testing {','.join(names)} on '{target}' ({how}; {what}; "
                 f"HTTP on port {http}, gevent on {gevent})…"
             )
             head = bytearray()
-            code = testrun.run(argv, env, Path(log_path) if log_path else None, head)
+            code = testrun.run(argv, env, log, head, label)
             if (
                 code
                 and attempt < testrun.PORT_ATTEMPTS
@@ -276,19 +325,35 @@ def test_cmd(ctx, modules, database, all_, fresh_db, keep_db, rcfile, log_path):
                 # Another process bound one of them between the pick and
                 # Odoo's bind: nothing ran, so try again with others.
                 click.echo(
-                    f"==> port {http} or {gevent} was taken before Odoo bound it; trying other ports",
+                    f"{label}==> port {http} or {gevent} was taken before Odoo bound it; trying other ports",
                     err=True,
                 )
                 if fresh_db:
                     # odoo-bin made the (empty) database before it failed.
-                    _drop_test_database(target)
+                    with databases:
+                        _drop_test_database(target)
                 continue
             break
+        return code
+
+    # Odoo's database functions, which the runs side by side take in turn.
+    databases = threading.Lock()
+    if data_file is not None:
+        # A fresh measurement: data a former run left would be combined in.
+        for stale in testrun.coverage_files(data_file):
+            stale.unlink()
+    try:
+        if parts == 1:
+            code = one(0, Path(log_path) if log_path else None)
+        else:
+            code = _side_by_side(one, parts, Path(log_path) if log_path else None)
     finally:
         if fresh_db and not keep_db:
-            _drop_test_database(target)
+            for target in targets:
+                _drop_test_database(target)
     if fresh_db and keep_db:
-        click.echo(f"==> kept the test database '{target}'")
+        for target in targets:
+            click.echo(f"==> kept the test database '{target}'")
     if code == 0 and data_file is not None and not testrun.coverage_files(data_file):
         raise click.ClickException(
             f"no coverage data was written to {data_file}: this Odoo has no coverage hook "
@@ -301,6 +366,43 @@ def test_cmd(ctx, modules, database, all_, fresh_db, keep_db, rcfile, log_path):
     if code:
         click.echo(f"✗ odoo test: Odoo exited {code}", err=True)
     sys.exit(code)
+
+
+def _side_by_side(
+    one: Callable[[int, Path | None], int], parts: int, log: Path | None
+) -> int:
+    """Run the `parts` of a test run at once, each to its end whatever the others do, and
+    return the first exit code that is not 0. Their output goes to stdout as it comes and,
+    with `log`, there, one part after another."""
+    with tempfile.TemporaryDirectory(prefix="odoo-nix-test-") as scratch:
+        whole = log or Path(scratch) / "odoo.log"
+        whole.parent.mkdir(parents=True, exist_ok=True)
+        pieces = [testrun.part_log(whole, n, parts) for n in range(1, parts + 1)]
+        start = time.monotonic()
+
+        def timed(part: int) -> int:
+            code = one(part, pieces[part])
+            click.echo(
+                f"[{part + 1}/{parts}] ==> {'passed' if code == 0 else f'Odoo exited {code}'} "
+                f"after {(time.monotonic() - start) / 60:.1f} min"
+            )
+            return code
+
+        pool = ThreadPoolExecutor(parts)
+        try:
+            runs = [pool.submit(timed, part) for part in range(parts)]
+            while True:
+                try:
+                    wait(runs)
+                    break
+                except KeyboardInterrupt:
+                    # The terminal sent every Odoo the same SIGINT: let them stop.
+                    continue
+            codes = [run.result() for run in runs]
+        finally:
+            pool.shutdown()
+            testrun.join_logs(whole, pieces)
+    return next((code for code in codes if code), 0)
 
 
 def _check_tour_prerequisites() -> None:

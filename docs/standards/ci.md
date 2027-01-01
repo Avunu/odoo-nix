@@ -37,15 +37,38 @@ ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate test
 
 | Step | What | Module |
 | --- | --- | --- |
-| `modules` | the installable addons, less `[[tool.odoo-nix.untested]]` | `tests` |
+| `modules` | the installable addons, less `[[tool.odoo-nix.untested]]`, and with `tests.changed-only` the tests a pull request reaches ([below](#a-suite-that-takes-long)) | `tests` |
 | `postgres` | under `ODOO_NIX_CI`, a throwaway cluster: its data directory is `.odoo-nix/test/pg`, marked copy-on-write off on btrfs by `odoo-nix-db-nocow`, started with `fsync`, `full_page_writes` and `synchronous_commit` off (the cluster is thrown away after the run), its socket in a temporary directory | `tests` |
-| `odoo-test` | `odoo test <modules> --fresh-db --coverage tools/pyproject.toml --log .odoo-nix/test/odoo.log` | `tests` |
+| `odoo-test` | `odoo test <modules> --fresh-db --coverage tools/pyproject.toml --log .odoo-nix/test/odoo.log`, with `--parallel` and `--only` as [below](#a-suite-that-takes-long) | `tests` |
 | `checklog` | checklog-odoo over that log with `checklog-odoo.cfg` | `tests.checklog` |
 | `coverage` | combine, report against `fail_under`, write `coverage.xml` | `tests` |
 | `manifestoo` | `check-licenses` and `check-dev-status` (an addon with no `development_status` counts as Beta, as in OCA) | `addon-manifest` |
 | `odoo-ls` | `odoo_ls_server --parse` with the dev shell's `odools.toml`: any error or warning in the addons fails, each printed as `path:line:col: code message`. It runs with no tested addon too ([Editors](../development/editors.md#odoo-ls-as-a-gate)) | `ide.odoo-ls` |
 
 Outside CI the test gate uses the dev shell's PostgreSQL. `COVERAGE_FILE` is `.odoo-nix/coverage/.coverage` unless you export one.
+
+#### A suite that takes long
+
+Odoo runs its tests one after another on one CPU core. Two settings shorten a long suite, both off by default:
+
+```toml
+[tool.odoo-nix]
+tests.parallel = 4
+tests.changed-only = true
+```
+
+- **`tests.parallel`** shares the test classes among that many runs of Odoo, side by side in the one job. Each run installs the addons into a database of its own and has its own ports, and their logs and coverage are put together for the steps after. Each takes a CPU core and about 1 GB of memory, so count the jobs the runner takes at once. The check is still `ci / test`, and each test still runs once. The tests of one class stay together; a class that passes only after another one left something behind may now fail.
+- **`tests.changed-only`** runs on a pull request only the tests its changes can reach. All the addons are still installed.
+
+| The pull request changes | Tests that run |
+| --- | --- |
+| what Odoo loads from an addon: its Python, XML, CSV and SQL files, and `static/` | all: the addons share one database and one web client, so it may change what any test sees |
+| another file of an addon, such as the sources of a frontend, or a helper in its `tests/` | the addon's own, and those of every addon that depends on it or whose code names it (an import, or a string such as a file's path). A test file that names one of these runs too, without the rest of its addon |
+| a `tests/test_*.py` | its own, and those of the test files that import from it |
+| `docs/` or Markdown in the root | none |
+| anything else outside the addons: a lock file, a submodule, a workflow, `pyproject.toml` | all |
+
+A push to the integration branch, a scheduled run and a run by hand test everything, so what two pull requests break together shows there, after the merge. The `modules` step says what it chose and why. A link no Python code names (a name put together from parts, say) is not seen before the merge either. A run of some of the tests is not held to `fail_under`. To see locally what a branch would run: `odoo-nix gate test --base "$(git merge-base main HEAD)"`, with your changes committed.
 
 ### `e2e`
 

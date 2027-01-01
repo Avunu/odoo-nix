@@ -11,7 +11,8 @@ the engine's ``lib.standards.lintShell``): ``sync-check`` (``sync --check``), ``
 odoo-nix gate test``): ``modules`` (the installable addons less ``untested``),
 ``postgres`` (under ``ODOO_NIX_CI``, a throwaway cluster on a socket), ``odoo-test``
 (``odoo test <modules> --fresh-db --coverage tools/pyproject.toml --log
-.odoo-nix/test/odoo.log``), ``checklog`` (checklog-odoo over that log), ``coverage``
+.odoo-nix/test/odoo.log``; ``--parallel`` with ``tests.parallel``, ``--only`` with
+``tests.changed-only`` on a pull request, selection.py), ``checklog`` (checklog-odoo over that log), ``coverage``
 (combine, report against ``fail_under``, ``coverage.xml``), ``manifestoo``
 (``check-licenses``, ``check-dev-status``) and ``odoo-ls`` (under ``ide.odoo-ls``,
 ``odoo_ls_server --parse`` with the dev shell's ``odools.toml``: any error or warning in
@@ -68,7 +69,7 @@ from standards_core.common.report import (
     StandardsError,
 )
 
-from odoo_nix_tools import context, groups
+from odoo_nix_tools import context, groups, selection
 from odoo_nix_tools.commands import common
 
 if TYPE_CHECKING:
@@ -291,7 +292,51 @@ def _modules(ctx: GateContext) -> StepResult:
     ctx.state["modules"] = names
     if not names:
         return StepResult("skipped", NO_TESTED)
-    return StepResult("passed", ", ".join(names))
+    if not (ctx.rc.cfg.get("tests") or {}).get("changed-only", False):
+        return StepResult("passed", ", ".join(names))
+    chosen, why = _reached(ctx, names)
+    if chosen is None:
+        return StepResult("passed", f"{', '.join(names)} (every test: {why})")
+    ctx.state["only"] = chosen
+    if not chosen:
+        return StepResult("passed", f"{', '.join(names)} (no test: {why})")
+    classes = f" and {len(chosen.classes)} test classes of others" * bool(
+        chosen.classes
+    )
+    return StepResult(
+        "passed", f"{', '.join(chosen.addons) or 'no addon'}{classes} ({why})"
+    )
+
+
+def _reached(
+    ctx: GateContext, names: Sequence[str]
+) -> tuple[selection.Selection | None, str]:
+    """The tests the pull request's changes reach (``tests.changed-only``), None for all
+    of them, and why."""
+    try:
+        base = ctx.base or merge_base(ctx.root, ctx.env)
+    except EnvError as e:
+        return None, str(e)
+    if not base:
+        return None, "not a pull request"
+    # Without rename detection a moved file is named where it was, too.
+    listing = repo.git(
+        ctx.root, "diff", "--name-only", "--no-renames", "-z", base, "HEAD"
+    )
+    changed = [name for name in listing.split("\0") if name]
+    try:
+        chosen = selection.select(
+            ctx.root,
+            str(ctx.rc.facts.get("addons_root") or "."),
+            {a["name"]: a["depends"] for a in ctx.rc.facts.get("addons", [])},
+            names,
+            changed,
+        )
+    except selection.Everything as e:
+        return None, str(e)
+    if not chosen:
+        return chosen, "the pull request's changes reach none"
+    return chosen, "what the pull request's changes reach"
 
 
 def truthy(value: str | None) -> bool:
@@ -372,6 +417,11 @@ def _odoo_test(ctx: GateContext) -> StepResult:
         "--log",
         TEST_LOG,
     ]
+    parallel = (ctx.rc.cfg.get("tests") or {}).get("parallel", 1)
+    if parallel > 1:
+        argv += ["--parallel", str(parallel)]
+    if "only" in ctx.state:
+        argv += ["--only", ctx.state["only"].spec()]
     return ctx.sh(argv, label="odoo test")
 
 
@@ -384,9 +434,11 @@ def _checklog(ctx: GateContext) -> StepResult:
 def _coverage(ctx: GateContext) -> StepResult:
     cov = ctx.tool("coverage")
     rc = f"--rcfile={RCFILE}"
+    # Some of the tests cover less than the whole suite's floor.
+    floor = ["--fail-under=0"] if "only" in ctx.state else []
     return ctx.sh(
         [cov, "combine", rc],
-        [cov, "report", rc],
+        [cov, "report", rc, *floor],
         [cov, "xml", rc, "-o", COVERAGE_XML],
     )
 
@@ -794,6 +846,8 @@ def _stop_server(ctx: GateContext) -> None:
 # The test gate's steps that run with no tested addon: `modules` finds them, and
 # `odoo-ls` checks the code, not the tests.
 RUN_WITHOUT_TESTED = ("modules", "odoo-ls")
+# Its steps that only a test run gives something to do (tests.changed-only).
+NEED_TESTS = ("postgres", "odoo-test", "checklog", "coverage")
 STEPS: Mapping[str, tuple[Step, ...]] = {"lint": LINT, "test": TEST, "e2e": E2E}
 
 
@@ -821,6 +875,12 @@ def _skip_reason(ctx: GateContext, step: Step) -> str | None:
         and not ctx.state.get("modules")
     ):
         return NO_TESTED if ctx.on("tests") else "tests is off"
+    if (
+        ctx.gate == "test"
+        and step.name in NEED_TESTS
+        and not ctx.state.get("only", True)
+    ):
+        return "the pull request's changes reach no test"
     if ctx.gate == "e2e":
         if not e2e_cfg(ctx.rc.cfg)["suite"]:
             return "tests.e2e-suite is unset"

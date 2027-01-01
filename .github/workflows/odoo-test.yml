@@ -9,7 +9,9 @@ name: odoo-test
 # installed on every such repository), else with GITHUB_TOKEN (this repository's and public
 # submodules only). Then
 # `ODOO_NIX_CI=1 nix develop --no-pure-eval -c odoo-nix gate test` runs the addons' tests
-# on a fresh database of a throwaway PostgreSQL cluster, with coverage and checklog-odoo.
+# on a fresh database of a throwaway PostgreSQL cluster, with coverage and checklog-odoo:
+# several runs of Odoo side by side with `tests.parallel`, and on a pull request only the tests
+# its changes can reach with `tests.changed-only`.
 #
 # With `nix-cache` (niks3:<audience>), Nix reads the project's niks3 caches: the flake's
 # nixConfig (accept-flake-config) and the NIX_CACHE_URL secret, a cache's URL being its read
@@ -95,6 +97,8 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The whole history: tests.changed-only compares with the pull request's merge-base.
+          fetch-depth: 0
           persist-credentials: false
 
       # The key is in this job, which runs the pull request's code: a key with no client ID
@@ -292,5 +296,6 @@ jobs:
           path: |
             .odoo-nix/gate/test.json
             .odoo-nix/test/odoo.log
+            .odoo-nix/test/odoo.*-of-*.log
             .odoo-nix/coverage/coverage.xml
           if-no-files-found: ignore
