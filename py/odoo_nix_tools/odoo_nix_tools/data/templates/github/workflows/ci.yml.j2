@@ -33,7 +33,11 @@ jobs:
     uses: {{ w.uses("odoo-" ~ gate ~ ".yml") }}
     with:
       integration-branch: {{ branches.integration | json_string }}
+{% if gate in ("test", "e2e") %}
+      runs-on: {{ (cfg.ci.get("test-runs-on") or cfg.ci["runs-on"]) | yaml_json }}
+{% else %}
       runs-on: {{ cfg.ci["runs-on"] | yaml_json }}
+{% endif %}
 {% if gate in ("test", "e2e") %}
       test-timeout-minutes: {{ cfg.ci["test-timeout-minutes"] }}
 {{ w.submodule_with() }}{{ w.nix_cache_with() }}{% endif %}

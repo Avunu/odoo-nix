@@ -75,6 +75,8 @@ Every step runs, and a step whose module is off is skipped with the reason. `--r
 
 `release.yml` is written only where the checkout has a release branch or a release flow: an addon repository with `releases` on, or a project with `releases.branching = "production"`.
 
+`ci.runs-on` names the runners of every caller. `ci.test-runs-on`, when set, names those of the `test` and `e2e` jobs instead, for the long gates that only the faster machines finish in time. Give a runner the label before a repository asks for it: a job whose labels no runner has waits in the queue.
+
 ## Autofix
 
 Off by default; `ci.autofix = true` turns it on, in an org profile or the repository's table. `autofix.yml` calls `odoo-autofix.yml` on each pull request from a branch of the repository: the prek hooks run in the lint gate's shell, and what they rewrite is pushed as a `style:` commit. `ci / lint` stays the gate.

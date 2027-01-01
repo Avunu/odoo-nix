@@ -937,7 +937,7 @@ profile. Strategies are core §5. Every entry lives in `data/manifest.d/<nn>-<ar
 | **releases** (GH) | A (inert in P) | off / on | `.github/workflows/release.yml` (via ci templates) | core `branching` ("develop+series"), `version-scheme` (**"odoo-series"**: the product schema overrides the core default "semver"), `tag-prefix` (unused), `tool` | — |
 | **packaging** | A (inert in P) | off / on | none: the `whool-init` hook writes `<addon>/pyproject.toml`; tools group `packaging` | — | `tools.{whool, manifestoo-core}` |
 | **dependabot** (GH) | P, A | on / on | `.github/dependabot.yml` (whole, `yaml`, local region `updates`) | core `auto-merge` true, `auto-merge-policy` "decision-table", `update-branches` false; `schedule` "weekly", `cooldown-days` 7, `target-branches` [] (→ `[integration-branch]`) | — |
-| **ci** (GH) | P, A | on / on | `.github/workflows/{ci,pr-policy,deps}.yml` (whole, `yaml`); `release.yml` when releases is live | core `github-app`, `schedules`; `runs-on` `["ubuntu-latest"]`, `test-timeout-minutes` 60, `project-update` `"0 6 * * 1"` (P only) | — |
+| **ci** (GH) | P, A | on / on | `.github/workflows/{ci,pr-policy,deps}.yml` (whole, `yaml`); `release.yml` when releases is live | core `github-app`, `schedules`; `runs-on` `["ubuntu-latest"]`, `test-runs-on` `[]`, `test-timeout-minutes` 60, `project-update` `"0 6 * * 1"` (P only) | — |
 | **repo-policy** (GH) | P, A | off / on | none (`odoo-nix repo apply`) | core params | — |
 | **readme** | P, A | off / on | A: root `README.md` (seed, the empty blocks); `odoo-nix readme` renders them (`readme.py`), not sync | `required` true, `title` "", `tagline` "" | — |
 | **icons** | P, A | off / on | none (`odoo-nix check icons`) | `min-size` 128, `max-bytes` 102400, `src-icon` "templates/addon-icon.png" (in the profile directory) | `tools.maintainer-tools` (`oca-gen-addon-icon`) |
@@ -1589,7 +1589,7 @@ fixtures under this profile and asserts no `@@…@@` and no empty `org.*` value 
 
 `$defs.module-name.enum` = `MODULES`; `$defs.modules.<m>` for every module, each with `enable` and the parameters
 in §3.1/§4.2 (types, enums, defaults equal to `recommended@2.3`, so `minimal` resolves the same parameter values).
-Core modules add only product keys (`ci.runs-on`, `ci.test-timeout-minutes`, `ci.project-update`,
+Core modules add only product keys (`ci.runs-on`, `ci.test-runs-on`, `ci.test-timeout-minutes`, `ci.project-update`,
 `dependabot.{schedule,cooldown-days,target-branches}`, `commits.{convention,scopes,extra-scopes,extra-types}`) and
 override `releases.version-scheme.default` = `"odoo-series"`. `org-extra`: none. `profile-extra`: none.
 `app-extra`:
