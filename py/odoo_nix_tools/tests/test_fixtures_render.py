@@ -290,6 +290,27 @@ class Matrix(SyncCase):
                 self.assertIn(f"ci.submodule-app names the CI App's {key}", out)
                 self.assertFalse((root / ".github/workflows/ci.yml").exists())
 
+    def test_the_test_gate_can_have_runners_of_its_own(self) -> None:
+        root = self.synced("standards-project", "recommended")
+        path = root / ".github/workflows/ci.yml"
+        jobs = yaml.safe_load(path.read_text())["jobs"]
+        shared = jobs["lint"]["with"]["runs-on"]
+        self.assertEqual(jobs["test"]["with"]["runs-on"], shared)
+        config = root / "pyproject.toml"
+        text = config.read_text()
+        table = "[tool.odoo-nix.ci]\n"
+        line = 'test-runs-on = ["self-hosted", "fast"]\n'
+        config.write_text(
+            text.replace(table, table + line)
+            if table in text
+            else f"{text}\n{table}{line}"
+        )
+        self.commit(root)
+        self.write(root)
+        jobs = yaml.safe_load(path.read_text())["jobs"]
+        self.assertEqual(jobs["test"]["with"]["runs-on"], '["self-hosted","fast"]')
+        self.assertEqual(jobs["lint"]["with"]["runs-on"], shared)
+
     def test_project_update_schedule(self) -> None:
         root = self.synced("standards-project", "recommended")
         deps = yaml.safe_load((root / ".github/workflows/deps.yml").read_text())
