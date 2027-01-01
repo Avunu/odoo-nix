@@ -1,5 +1,22 @@
 # Changelog
 
+## [4.4.0](https://github.com/Avunu/odoo-nix/compare/v4.3.0...v4.4.0) (2027-01-01)
+
+
+### Features
+
+* **cli:** odoo db pull, a sanitized copy of production by signing in ([#285](https://github.com/Avunu/odoo-nix/issues/285)) ([4af3a8b](https://github.com/Avunu/odoo-nix/commit/4af3a8b31189c55c2921648ba2ab0bf19575eec3))
+* **devenv:** run the project on devenv's native process manager ([#291](https://github.com/Avunu/odoo-nix/issues/291)) ([e605556](https://github.com/Avunu/odoo-nix/commit/e6055560fbf300f46c454c1b20432ef2500ab0a4))
+* serve several databases from one instance ([#284](https://github.com/Avunu/odoo-nix/issues/284)) ([feda288](https://github.com/Avunu/odoo-nix/commit/feda28831fcd832e6f6c5752e293d0ac6ff7831b))
+
+
+### Bug Fixes
+
+* **deps:** bump Avunu/site-docs/.github/workflows/check-docs.yml ([#287](https://github.com/Avunu/odoo-nix/issues/287)) ([2f2bf6c](https://github.com/Avunu/odoo-nix/commit/2f2bf6c79f7327c4894e4693f4532acb24cca00a))
+* **deps:** bump https://github.com/astral-sh/ruff-pre-commit ([#286](https://github.com/Avunu/odoo-nix/issues/286)) ([06b45d8](https://github.com/Avunu/odoo-nix/commit/06b45d8948209df43be781ad026e2b5c889ed42b))
+* **deps:** bump the nix group with 2 updates ([#289](https://github.com/Avunu/odoo-nix/issues/289)) ([47ce059](https://github.com/Avunu/odoo-nix/commit/47ce059f57391e153f3566752e44eaf28d4f3d48))
+* **deps:** bump the ocb group with 3 updates ([#288](https://github.com/Avunu/odoo-nix/issues/288)) ([2b5ccd5](https://github.com/Avunu/odoo-nix/commit/2b5ccd5c2595d1e2a55d7e0463e58eeb7352b49d))
+
 ## [4.3.0](https://github.com/Avunu/odoo-nix/compare/v4.2.0...v4.3.0) (2026-12-30)
 
 
