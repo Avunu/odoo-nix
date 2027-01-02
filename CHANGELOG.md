@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.5.0](https://github.com/Avunu/odoo-nix/compare/v4.4.0...v4.5.0) (2027-01-01)
+
+
+### Features
+
+* **ci:** run Odoo's tests side by side, and on a pull request only those it can reach ([#295](https://github.com/Avunu/odoo-nix/issues/295)) ([b883e75](https://github.com/Avunu/odoo-nix/commit/b883e75636a5ceaa2f9777002b413abf1534a588))
+
+
+### Bug Fixes
+
+* **cli:** odoo db pull asks for a copy of production as it is now ([#293](https://github.com/Avunu/odoo-nix/issues/293)) ([ec1df16](https://github.com/Avunu/odoo-nix/commit/ec1df16b67917371e8334ebe34493a6f2f81dfea))
+
 ## [4.4.0](https://github.com/Avunu/odoo-nix/compare/v4.3.0...v4.4.0) (2027-01-01)
 
 
